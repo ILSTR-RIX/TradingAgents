@@ -58,8 +58,9 @@ export function openAICompatibleClient(config: OpenAICompatibleConfig): ModelCli
 }
 
 /**
- * The context window the server reports for `model` (vLLM lists it as `max_model_len`), or undefined
- * when it reports none or cannot be asked within a few seconds.
+ * The context window the server reports for `model` (vLLM lists it as `max_model_len`; OpenRouter-style
+ * gateways such as OmniRoute as `context_length`), or undefined when it reports none or cannot be asked
+ * within a few seconds.
  */
 export async function serverContextWindow(
   config: Pick<OpenAICompatibleConfig, "baseURL" | "model" | "apiKey" | "fetch">,
@@ -70,9 +71,11 @@ export async function serverContextWindow(
       signal: AbortSignal.timeout(REQUEST_MS.modelProbe),
     });
     if (!response.ok) return undefined;
-    const body = (await response.json()) as { data?: { id?: unknown; max_model_len?: unknown }[] };
+    const body = (await response.json()) as {
+      data?: { id?: unknown; max_model_len?: unknown; context_length?: unknown }[];
+    };
     const entry = body.data?.find((item) => item.id === config.model);
-    const window = entry?.max_model_len;
+    const window = entry?.max_model_len ?? entry?.context_length;
     return typeof window === "number" && Number.isInteger(window) && window > 0 ? window : undefined;
   } catch {
     return undefined;

@@ -10,8 +10,13 @@ services:
       - WEB_PASSWORD=${WEB_PASSWORD:?set WEB_PASSWORD}
       - WEB_SESSION_DAYS=${WEB_SESSION_DAYS:-7}
       - WEB_MAX_RUNS=${WEB_MAX_RUNS:-2}
-      - TAURIC_API_KEY=${TAURIC_API_KEY:-}
+      # The model. An OpenAI-compatible gateway such as OmniRoute: its /v1 address, its key, and the model
+      # as the gateway names it (cc/claude-sonnet-5-5). A hosted provider instead: provider/id and its key.
+      - TRADINGAGENTS_BASE_URL=${TRADINGAGENTS_BASE_URL:-}
+      - TRADINGAGENTS_MODEL_API_KEY=${TRADINGAGENTS_MODEL_API_KEY:-}
       - TRADINGAGENTS_MODEL=${TRADINGAGENTS_MODEL:-}
+      # Tauric's data (filings, statements, news); without it, prices come from Yahoo.
+      - TAURIC_API_KEY=${TAURIC_API_KEY:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}

@@ -48,7 +48,9 @@ vLLM, Ollama, LM Studio and similar servers work through their OpenAI-style API.
 
 or with `TRADINGAGENTS_BASE_URL` and `TRADINGAGENTS_MODEL` (the model as the server names it). A server key stored with `tradingagents key model` is kept for the address it was stored for, and is not sent to another one.
 
-The context window is read from the server when it reports one; to set it, add `"contextWindow": 131072` to the provider's block.
+The context window is read from the server's `/models` list when it reports one (`max_model_len`, as vLLM lists it, or `context_length`, as gateways such as OmniRoute and OpenRouter do); to set it, add `"contextWindow": 131072` to the provider's block.
+
+A gateway such as OmniRoute is such a server: `TRADINGAGENTS_BASE_URL=https://your-omniroute/v1`, `TRADINGAGENTS_MODEL_API_KEY` its key, and `TRADINGAGENTS_MODEL` a model as the gateway names it (`cc/claude-sonnet-5-5`). The model must call tools.
 
 ### Thinking models on a server
 

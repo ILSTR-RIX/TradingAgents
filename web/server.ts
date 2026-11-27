@@ -53,9 +53,15 @@ if (!PASSWORD) {
 }
 
 const sessionsDir = join(homeDir(), SESSIONS_DIR);
-/** The child's environment: the server's, less its own login. */
-const childEnv: NodeJS.ProcessEnv = { ...process.env, TRADINGAGENTS_NO_UPDATE_CHECK: "1" };
-delete childEnv.WEB_PASSWORD;
+/**
+ * The child's environment: the server's, less its own login, and less variables set empty (Compose sets
+ * every one it lists, and the CLI warns on each empty one, on every question).
+ */
+const childEnv: NodeJS.ProcessEnv = Object.fromEntries(
+  Object.entries({ ...process.env, TRADINGAGENTS_NO_UPDATE_CHECK: "1" }).filter(
+    ([name, value]) => name !== "WEB_PASSWORD" && value?.trim(),
+  ),
+);
 
 // --- signing in ---------------------------------------------------------------------------------------
 
