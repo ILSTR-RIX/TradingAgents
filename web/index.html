@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TradingAgents</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1b1f24; --muted: #57606a; --line: #d0d7de; --accent: #0b7a55; --bg: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --muted: #9da7b3; --line: #30363d; --accent: #3fb984; --bg: #0d1117; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.55 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+  main { max-width: 860px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; min-height: 100vh; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 18px; margin: 0; }
+  #session { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  #log { flex: 1; padding: 16px 0; }
+  .question { font-weight: 600; margin: 24px 0 8px; white-space: pre-wrap; }
+  .activity { color: var(--muted); font-size: 14px; margin: 2px 0; }
+  .notice { color: #9a6700; font-size: 14px; }
+  .error { color: #cf222e; }
+  .answer { overflow-x: auto; }
+  .answer table { border-collapse: collapse; margin: 8px 0; }
+  .answer th, .answer td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
+  .sources { font-size: 14px; color: var(--muted); }
+  .draft { white-space: pre-wrap; color: var(--muted); }
+  form { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0; border-top: 1px solid var(--line); display: flex; gap: 8px; }
+  label.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  textarea { flex: 1; min-height: 48px; resize: vertical; font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+  button { min-height: 44px; min-width: 44px; padding: 0 16px; font: inherit; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:disabled { opacity: .6; cursor: default; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>TradingAgents</h1>
+      <div id="session" aria-live="polite">New session</div>
+    </div>
+    <button type="button" id="new">New session</button>
+  </header>
+  <div id="log" aria-live="polite">
+    <p class="activity">Ask a question about companies, markets or risk. Answers cite their sources.</p>
+  </div>
+  <form id="form">
+    <label class="visually-hidden" for="q">Question</label>
+    <textarea id="q" name="q" placeholder="e.g. Compare AAPL and MSFT over the last year" required></textarea>
+    <button type="submit" class="primary" id="send">Ask</button>
+    <button type="button" id="stop" hidden>Stop</button>
+  </form>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const log = $("log"), q = $("q"), send = $("send"), stop = $("stop"), sessionLabel = $("session");
+  let session = localStorage.getItem("session") || "";
+  let controller;
+
+  const showSession = () => { sessionLabel.textContent = session ? `Session ${session}` : "New session"; };
+  const add = (cls, text) => {
+    const el = document.createElement("div");
+    el.className = cls;
+    el.textContent = text;
+    log.append(el);
+    el.scrollIntoView({ block: "end" });
+    return el;
+  };
+  const busy = (on) => { send.disabled = on; q.disabled = on; stop.hidden = !on; if (!on) q.focus(); };
+  showSession();
+
+  $("new").onclick = () => { session = ""; localStorage.removeItem("session"); log.replaceChildren(); showSession(); q.focus(); };
+  stop.onclick = () => controller?.abort();
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } });
+
+  $("form").onsubmit = async (e) => {
+    e.preventDefault();
+    const question = q.value.trim();
+    if (!question) return;
+    q.value = "";
+    add("question", question);
+    const draft = add("draft", "");
+    busy(true);
+    controller = new AbortController();
+    try {
+      const res = await fetch("/api/ask", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ question, session }),
+        signal: controller.signal,
+      });
+      if (!res.ok) { add("error", (await res.json().catch(() => ({}))).error || `Request failed (${res.status})`); return; }
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        const lines = buffer.split("\n");
+        buffer = lines.pop();
+        for (const line of lines) {
+          if (!line) continue;
+          const m = JSON.parse(line);
+          if (m.type === "session") { session = m.id; localStorage.setItem("session", session); showSession(); }
+          else if (m.type === "activity") log.insertBefore(Object.assign(document.createElement("div"), { className: "activity", textContent: m.text }), draft);
+          else if (m.type === "delta") draft.textContent += m.text;
+          else if (m.type === "notice") add("notice", m.text);
+          else if (m.type === "error") add("error", m.text);
+          else if (m.type === "answer") { draft.className = "answer"; draft.innerHTML = m.html; }
+          else if (m.type === "done" && m.status !== "completed") add("notice", `Stopped: ${m.status}`);
+        }
+        draft.scrollIntoView({ block: "end" });
+      }
+    } catch (err) {
+      add(err.name === "AbortError" ? "notice" : "error", err.name === "AbortError" ? "Stopped." : String(err));
+    } finally {
+      if (draft.className === "draft" && !draft.textContent) draft.remove();
+      busy(false);
+    }
+  };
+</script>
+</body>
+</html>

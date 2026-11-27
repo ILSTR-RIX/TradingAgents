@@ -1,0 +1,10 @@
+.git
+.github
+node_modules
+dist
+dist-bin
+coverage
+assets
+docs
+*.log
+.env

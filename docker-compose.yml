@@ -1,0 +1,25 @@
+services:
+  tradingagents:
+    build: .
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      # Browser login (HTTP Basic). The server will not start without WEB_PASSWORD.
+      - WEB_USER=${WEB_USER:-admin}
+      - WEB_PASSWORD=${WEB_PASSWORD:?set WEB_PASSWORD}
+      - WEB_MAX_RUNS=${WEB_MAX_RUNS:-2}
+      - TAURIC_API_KEY=${TAURIC_API_KEY:-}
+      - TRADINGAGENTS_MODEL=${TRADINGAGENTS_MODEL:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - TRADINGAGENTS_SYNC=${TRADINGAGENTS_SYNC:-off}
+    volumes:
+      # config.json, credentials.json, sessions/, memory/, your agents/ and skills/
+      - tradingagents-data:/data
+
+volumes:
+  tradingagents-data:
