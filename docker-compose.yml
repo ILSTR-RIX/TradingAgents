@@ -5,9 +5,10 @@ services:
     expose:
       - "3000"
     environment:
-      # Browser login (HTTP Basic). The server will not start without WEB_PASSWORD.
+      # Browser sign-in. The server will not start without WEB_PASSWORD.
       - WEB_USER=${WEB_USER:-admin}
       - WEB_PASSWORD=${WEB_PASSWORD:?set WEB_PASSWORD}
+      - WEB_SESSION_DAYS=${WEB_SESSION_DAYS:-7}
       - WEB_MAX_RUNS=${WEB_MAX_RUNS:-2}
       - TAURIC_API_KEY=${TAURIC_API_KEY:-}
       - TRADINGAGENTS_MODEL=${TRADINGAGENTS_MODEL:-}

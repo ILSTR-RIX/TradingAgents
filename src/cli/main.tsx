@@ -266,8 +266,9 @@ async function main(argv: string[]): Promise<number> {
         dataDir: paths.home,
         chatgptAuthPath: paths.chatgptAuth,
         secrets: liveKeys,
-        // A question the agent asks needs a person to answer it: none is there in a headless run.
-        asks: !headless,
+        // A question the agent asks needs a person to answer it: none is there in a headless run, unless
+        // the program reading its events (--ask) shows them and sends the reply as the next question.
+        asks: !headless || Boolean(values.ask),
         ...(catalog ? { catalog } : {}),
         ...init,
       });

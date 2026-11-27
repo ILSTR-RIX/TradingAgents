@@ -5,46 +5,65 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TradingAgents</title>
 <style>
-  :root { color-scheme: light dark; --fg: #1b1f24; --muted: #57606a; --line: #d0d7de; --accent: #0b7a55; --bg: #fff; }
-  @media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --muted: #9da7b3; --line: #30363d; --accent: #3fb984; --bg: #0d1117; } }
+  :root { color-scheme: light dark; --fg: #1b1f24; --muted: #57606a; --line: #d0d7de; --accent: #0b7a55; --warn: #9a6700; --err: #cf222e; --bg: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --muted: #9da7b3; --line: #30363d; --accent: #3fb984; --warn: #d29922; --err: #f85149; --bg: #0d1117; } }
   * { box-sizing: border-box; }
   body { margin: 0; font: 16px/1.55 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
   main { max-width: 860px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; min-height: 100vh; }
   header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  header nav { display: flex; gap: 8px; }
   h1 { font-size: 18px; margin: 0; }
   #session { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
   #log { flex: 1; padding: 16px 0; }
   .question { font-weight: 600; margin: 24px 0 8px; white-space: pre-wrap; }
   .activity { color: var(--muted); font-size: 14px; margin: 2px 0; }
-  .notice { color: #9a6700; font-size: 14px; }
-  .error { color: #cf222e; }
+  .notice { color: var(--warn); font-size: 14px; }
+  .error { color: var(--err); }
   .answer { overflow-x: auto; }
   .answer table { border-collapse: collapse; margin: 8px 0; }
   .answer th, .answer td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
   .sources { font-size: 14px; color: var(--muted); }
   .draft { white-space: pre-wrap; color: var(--muted); }
-  form { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0; border-top: 1px solid var(--line); display: flex; gap: 8px; }
-  label.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  textarea { flex: 1; min-height: 48px; resize: vertical; font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+  .asked { border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin: 8px 0; }
+  .asked fieldset { border: 0; padding: 0; margin: 0 0 12px; }
+  .asked legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+  .asked label { display: flex; gap: 8px; align-items: flex-start; min-height: 44px; padding: 6px 0; }
+  .asked .note { color: var(--muted); font-size: 14px; }
+  form.composer { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0; border-top: 1px solid var(--line); display: flex; gap: 8px; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  textarea, input[type="text"], input[type="password"] { font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); min-height: 44px; }
+  textarea { flex: 1; min-height: 48px; resize: vertical; }
+  .asked input[type="text"] { flex: 1; }
   button { min-height: 44px; min-width: 44px; padding: 0 16px; font: inherit; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:focus-visible, textarea:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button:disabled { opacity: .6; cursor: default; }
+  #signin { max-width: 360px; margin: 15vh auto 0; display: flex; flex-direction: column; gap: 12px; }
+  #signin label { display: flex; flex-direction: column; gap: 4px; }
+  #signin[hidden], main[hidden] { display: none; }
 </style>
 </head>
 <body>
-<main>
+<form id="signin" hidden>
+  <h1>TradingAgents</h1>
+  <label>User <input type="text" name="user" autocomplete="username" required></label>
+  <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+  <p class="error" id="signin-error" role="alert"></p>
+  <button type="submit" class="primary">Sign in</button>
+</form>
+<main id="app" hidden>
   <header>
     <div>
       <h1>TradingAgents</h1>
       <div id="session" aria-live="polite">New session</div>
     </div>
-    <button type="button" id="new">New session</button>
+    <nav>
+      <button type="button" id="new">New session</button>
+      <button type="button" id="logout">Sign out</button>
+    </nav>
   </header>
-  <div id="log" aria-live="polite">
-    <p class="activity">Ask a question about companies, markets or risk. Answers cite their sources.</p>
-  </div>
-  <form id="form">
+  <div id="log" aria-live="polite"></div>
+  <form class="composer" id="form">
     <label class="visually-hidden" for="q">Question</label>
     <textarea id="q" name="q" placeholder="e.g. Compare AAPL and MSFT over the last year" required></textarea>
     <button type="submit" class="primary" id="send">Ask</button>
@@ -53,71 +72,218 @@
 </main>
 <script>
   const $ = (id) => document.getElementById(id);
-  const log = $("log"), q = $("q"), send = $("send"), stop = $("stop"), sessionLabel = $("session");
+  const log = $("log"), q = $("q"), send = $("send"), stopButton = $("stop"), sessionLabel = $("session");
+  /** The session this browser is in, and the question it is waiting on, if any: kept across reloads. */
   let session = localStorage.getItem("session") || "";
-  let controller;
+  let current; // { id, from, draft, done }
 
-  const showSession = () => { sessionLabel.textContent = session ? `Session ${session}` : "New session"; };
-  const add = (cls, text) => {
+  const api = async (path, body) => {
+    const res = await fetch(path, body === undefined ? {} : {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    if (res.status === 401 && path !== "/api/login") { showSignIn(); throw new Error("Signed out."); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    return data;
+  };
+  const add = (cls, text, before) => {
     const el = document.createElement("div");
     el.className = cls;
     el.textContent = text;
-    log.append(el);
+    before ? log.insertBefore(el, before) : log.append(el);
     el.scrollIntoView({ block: "end" });
     return el;
   };
-  const busy = (on) => { send.disabled = on; q.disabled = on; stop.hidden = !on; if (!on) q.focus(); };
-  showSession();
+  const answer = (html) => {
+    const el = add("answer", "");
+    el.innerHTML = html;
+    return el;
+  };
+  const showSession = () => { sessionLabel.textContent = session ? `Session ${session}` : "New session"; };
+  const busy = (on) => { send.disabled = on; q.disabled = on; stopButton.hidden = !on; if (!on) q.focus(); };
+  const showSignIn = () => { $("app").hidden = true; $("signin").hidden = false; $("signin").user.focus(); };
 
-  $("new").onclick = () => { session = ""; localStorage.removeItem("session"); log.replaceChildren(); showSession(); q.focus(); };
-  stop.onclick = () => controller?.abort();
-  q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } });
-
-  $("form").onsubmit = async (e) => {
-    e.preventDefault();
-    const question = q.value.trim();
-    if (!question) return;
-    q.value = "";
-    add("question", question);
-    const draft = add("draft", "");
-    busy(true);
-    controller = new AbortController();
-    try {
-      const res = await fetch("/api/ask", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ question, session }),
-        signal: controller.signal,
-      });
-      if (!res.ok) { add("error", (await res.json().catch(() => ({}))).error || `Request failed (${res.status})`); return; }
-      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-      let buffer = "";
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += value;
-        const lines = buffer.split("\n");
-        buffer = lines.pop();
-        for (const line of lines) {
-          if (!line) continue;
-          const m = JSON.parse(line);
-          if (m.type === "session") { session = m.id; localStorage.setItem("session", session); showSession(); }
-          else if (m.type === "activity") log.insertBefore(Object.assign(document.createElement("div"), { className: "activity", textContent: m.text }), draft);
-          else if (m.type === "delta") draft.textContent += m.text;
-          else if (m.type === "notice") add("notice", m.text);
-          else if (m.type === "error") add("error", m.text);
-          else if (m.type === "answer") { draft.className = "answer"; draft.innerHTML = m.html; }
-          else if (m.type === "done" && m.status !== "completed") add("notice", `Stopped: ${m.status}`);
+  /** The agent's questions as a form; the reply, one `header: answer` line each, is the next question. */
+  function askForm(questions, live) {
+    const form = document.createElement("form");
+    form.className = "asked";
+    questions.forEach((item, i) => {
+      const set = document.createElement("fieldset");
+      const legend = document.createElement("legend");
+      legend.textContent = `${item.header}: ${item.question}`;
+      set.append(legend);
+      const choices = [...item.options.map((o) => [o.label, o.note]), [null]];
+      choices.forEach(([label, note], j) => {
+        const row = document.createElement("label");
+        const radio = Object.assign(document.createElement("input"), { type: "radio", name: `q${i}`, value: label ?? "", required: true, checked: live && j === 0 });
+        row.append(radio);
+        if (label === null) {
+          const own = Object.assign(document.createElement("input"), { type: "text", placeholder: "Your own answer", name: `own${i}` });
+          own.setAttribute("aria-label", `${item.header}: your own answer`);
+          own.addEventListener("input", () => { radio.checked = true; });
+          row.append(own);
+        } else {
+          const text = document.createElement("span");
+          text.textContent = label;
+          if (note) text.append(Object.assign(document.createElement("div"), { className: "note", textContent: note }));
+          row.append(text);
         }
-        draft.scrollIntoView({ block: "end" });
+        set.append(row);
+      });
+      form.append(set);
+    });
+    const submit = Object.assign(document.createElement("button"), { type: "submit", className: "primary", textContent: "Reply" });
+    form.append(submit);
+    if (!live) form.querySelectorAll("input, button").forEach((el) => { el.disabled = true; });
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const lines = questions.map((item, i) => {
+        const picked = form.querySelector(`input[name="q${i}"]:checked`);
+        const words = picked?.value || form[`own${i}`].value.trim();
+        return `${item.header}: ${words}`;
+      });
+      form.querySelectorAll("input, button").forEach((el) => { el.disabled = true; });
+      ask(lines.join("\n"));
+    };
+    log.append(form);
+    form.scrollIntoView({ block: "end" });
+  }
+
+  function handle(m) {
+    const { draft } = current;
+    if (m.type === "question") add("question", m.text, draft);
+    else if (m.type === "session") { session = m.id; localStorage.setItem("session", session); showSession(); }
+    else if (m.type === "activity") add("activity", m.text, draft);
+    else if (m.type === "delta") draft.textContent += m.text;
+    else if (m.type === "notice") add("notice", m.text);
+    else if (m.type === "error") add("error", m.text);
+    else if (m.type === "questions") { draft.remove(); askForm(m.questions, true); }
+    else if (m.type === "answer") { draft.className = "answer"; draft.innerHTML = m.html; }
+    else if (m.type === "done") {
+      current.done = true;
+      if (m.status !== "completed") add("notice", `Ended: ${m.status}`);
+    }
+  }
+
+  /** Follow a run's messages, attaching again where it left off when the connection drops. */
+  async function follow(id) {
+    current = { id, from: 0, draft: add("draft", ""), done: false };
+    localStorage.setItem("run", id);
+    busy(true);
+    for (let retry = 0; !current.done; ) {
+      try {
+        const res = await fetch(`/api/runs/${id}/events?from=${current.from}`);
+        if (res.status === 401) { showSignIn(); return; }
+        if (res.status === 404) { add("notice", "That question is no longer kept here."); break; }
+        if (!res.ok) throw new Error(`Request failed (${res.status})`);
+        const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buffer = "";
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          retry = 0;
+          buffer += value;
+          const lines = buffer.split("\n");
+          buffer = lines.pop();
+          for (const line of lines) {
+            if (!line) continue;
+            const m = JSON.parse(line);
+            if (m.type === "ping") continue;
+            current.from++;
+            handle(m);
+          }
+          current.draft.scrollIntoView({ block: "end" });
+        }
+      } catch {
+        // The connection dropped: the question goes on at the server; attach again shortly.
       }
+      if (!current.done) await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** retry++, 15000)));
+    }
+    if (current.draft.className === "draft" && !current.draft.textContent) current.draft.remove();
+    localStorage.removeItem("run");
+    current = undefined;
+    busy(false);
+    // Questions the agent just asked take the focus from the input: they are what to answer next.
+    log.querySelector("form.asked:last-child input:not(:disabled)")?.focus();
+  }
+
+  async function ask(question) {
+    try {
+      const { run } = await api("/api/ask", { question, session });
+      await follow(run);
     } catch (err) {
-      add(err.name === "AbortError" ? "notice" : "error", err.name === "AbortError" ? "Stopped." : String(err));
-    } finally {
-      if (draft.className === "draft" && !draft.textContent) draft.remove();
-      busy(false);
+      add("error", err.message);
+    }
+  }
+
+  /** The session's saved turns, then the question still running in it, if one is. */
+  async function restore() {
+    log.replaceChildren();
+    showSession();
+    if (!session) {
+      add("activity", "Ask a question about companies, markets or risk. Answers cite their sources.");
+      return;
+    }
+    let data;
+    try {
+      data = await api(`/api/sessions/${session}`);
+    } catch (err) {
+      add("notice", `${err.message} Starting a new session.`);
+      session = "";
+      localStorage.removeItem("session");
+      showSession();
+      return;
+    }
+    data.turns.forEach((turn, i) => {
+      add("question", turn.question);
+      if (turn.html) answer(turn.html);
+      if (turn.questions) askForm(turn.questions, i === data.turns.length - 1 && !data.running);
+      if (turn.error) add("error", turn.error);
+      if (turn.status === "cancelled") add("notice", "Ended: cancelled");
+      if (turn.status === "interrupted") add("notice", "Ended: the server stopped while it ran");
+    });
+    const run = data.running || localStorage.getItem("run");
+    if (run) await follow(run);
+  }
+
+  $("signin").onsubmit = async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    $("signin-error").textContent = "";
+    try {
+      await api("/api/login", { user: form.user.value, password: form.password.value });
+      form.password.value = "";
+      open();
+    } catch (err) {
+      $("signin-error").textContent = err.message;
     }
   };
+  $("logout").onclick = async () => { await api("/api/logout", {}).catch(() => {}); showSignIn(); };
+  $("new").onclick = () => {
+    if (current) return;
+    session = "";
+    localStorage.removeItem("session");
+    restore();
+    q.focus();
+  };
+  stopButton.onclick = () => { if (current) api(`/api/runs/${current.id}/stop`, {}).catch((err) => add("error", err.message)); };
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } });
+  $("form").onsubmit = (e) => {
+    e.preventDefault();
+    const question = q.value.trim();
+    if (!question || current) return;
+    q.value = "";
+    if (log.children.length === 1 && log.firstChild.className === "activity") log.replaceChildren();
+    ask(question);
+  };
+
+  async function open() {
+    $("signin").hidden = true;
+    $("app").hidden = false;
+    q.focus();
+    await restore();
+  }
+  fetch("/api/me").then((res) => (res.ok ? open() : showSignIn()), showSignIn);
 </script>
 </body>
 </html>
