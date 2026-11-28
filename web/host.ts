@@ -43,7 +43,7 @@ import {
   tauricSessions,
 } from "../src/engine/index.js";
 import { RUN_PLAN } from "./history.js";
-import { errorText, noticeText, toolActivity } from "./i18n.js";
+import { errorText, toolActivity } from "./i18n.js";
 import { answerHtml } from "./render.js";
 
 /** A session with nothing running is closed after this long, which frees it for the terminal. */
@@ -211,9 +211,7 @@ function toClient({ event, parent }: EventEnvelope, asked: boolean): ClientMessa
     case "model.text.delta":
       return parent ? undefined : { type: "delta", text: event.text };
     case "notice":
-      return parent || event.level === "info"
-        ? undefined
-        : { type: "notice", text: noticeText(event.code, event.text, event.retry) };
+      return parent || event.level === "info" ? undefined : { type: "notice", text: event.text };
     case "question.asked":
       return parent ? undefined : { type: "questions", questions: event.questions };
     case "turn.completed":

@@ -49,43 +49,17 @@ export function toolActivity(name: string, label: string): { name: string; about
   return { name, ...(about ? { about } : {}), label };
 }
 
-/** A notice the engine sent, by its code; one this page does not know keeps the engine's text. */
-export function noticeText(code: string, text: string, retry?: { attempt: number; of: number }): string {
-  if (code === "model_retry" && retry)
-    return `Model tidak menjawab dengan benar; diminta ulang (percobaan ${retry.attempt} dari ${retry.of}).`;
-  const known: Record<string, string> = {
-    answer_cut: "Jawaban terpotong karena batas panjang keluaran model.",
-    answer_empty: "Waktu habis sebelum jawaban sempat ditulis.",
-    context_elided: "Sebagian hasil lama disingkat agar muat di konteks model.",
-    memory_failed: "Memori tidak bisa dibaca atau disimpan kali ini.",
-    cap_steps: "Batas langkah tercapai; jawaban ditulis dari yang sudah terkumpul.",
-    cap_subagents: "Batas jumlah agent tercapai; jawaban ditulis dari yang sudah terkumpul.",
-    cap_tokens: "Batas token tercapai; jawaban ditulis dari yang sudah terkumpul.",
-    cap_time: "Batas waktu tercapai; jawaban ditulis dari yang sudah terkumpul.",
-  };
-  return known[code] ?? text;
-}
-
-/** A failure in Indonesian, with the engine's own words after it for the details. */
+/**
+ * A failure as the page says it. The engine says its own failures in Indonesian already; a provider's are its
+ * own words, so they get an Indonesian lead. A refused key says where the web's keys are set, not /login.
+ */
 export function errorText({ kind, message }: Pick<ErrorInfo, "kind" | "message">): string {
   const known: Record<string, string> = {
     auth: "API key model ditolak. Periksa TRADINGAGENTS_MODEL_API_KEY atau key provider di Coolify.",
     rate_limited: "Model sedang membatasi permintaan. Coba lagi sebentar lagi.",
-    context:
-      "Pertanyaan ini butuh konteks lebih besar dari kemampuan model. Persempit pertanyaan atau mulai session baru.",
     provider: "Penyedia model mengalami gangguan.",
-    content_filter: "Jawaban diblokir oleh filter konten penyedia model.",
     internal: "Terjadi kesalahan internal.",
   };
   const said = known[kind];
   return said ? `${said} (${message})` : message;
 }
-
-/** How a question ended, for the line under it. */
-export const STATUS_TEXT: Record<string, string> = {
-  completed: "selesai",
-  capped: "berhenti di batas",
-  cancelled: "dihentikan",
-  failed: "gagal",
-  interrupted: "server berhenti saat pertanyaan berjalan",
-};

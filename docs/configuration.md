@@ -41,5 +41,6 @@ A complete `config.json`:
 | `TRADINGAGENTS_SYNC`                                                                              | `on` or `off`, over the setting in `config.json`                                   |
 | `TRADINGAGENTS_HOME`                                                                              | one directory for configuration and data                                           |
 | `TRADINGAGENTS_NO_UPDATE_CHECK`                                                                   | any non-empty value turns off the check for a newer release                        |
+| `TRADINGAGENTS_LANG`                                                                              | `id` for Indonesian; anything else, English. What the model reads stays English    |
 
 Settings come from the command line first, then the environment, then `config.json`.

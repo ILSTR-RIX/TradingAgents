@@ -23,6 +23,8 @@ services:
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
       - TRADINGAGENTS_SYNC=${TRADINGAGENTS_SYNC:-off}
+      # The language of the terminal (docker exec ... tradingagents) and the engine: id or en.
+      - TRADINGAGENTS_LANG=${TRADINGAGENTS_LANG:-id}
     volumes:
       # config.json, credentials.json, sessions/, memory/, your agents/ and skills/
       - tradingagents-data:/data

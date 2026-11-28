@@ -84,20 +84,20 @@ export type Command = {
 
 /** The keys, for `/help`. */
 const KEYS: [string, string][] = [
-  ["Enter", "send; on an empty input, send the next question queued"],
-  ["Shift+Enter", "a new line; also Alt+Enter, Ctrl+J, or \\ then Enter"],
-  ["Up, Down", "earlier questions"],
-  ["Ctrl+R", "search earlier questions"],
-  ["Shift+Tab", "switch mode: auto (the agent decides how to work) or plan (it proposes a plan first)"],
-  ["Esc", "stop the answer, or close a menu"],
-  ["Ctrl+C", "clear the input, stop the answer, or leave"],
-  ["Ctrl+D", "leave (with an empty input)"],
+  ["Enter", message("key.enter")],
+  ["Shift+Enter", message("key.newLine")],
+  ["Up, Down", message("key.history")],
+  ["Ctrl+R", message("key.search")],
+  ["Shift+Tab", message("key.mode")],
+  ["Esc", message("key.esc")],
+  ["Ctrl+C", message("key.ctrlC")],
+  ["Ctrl+D", message("key.ctrlD")],
 ];
 
 export const COMMANDS: readonly Command[] = [
   {
     name: "help",
-    summary: "commands and keys",
+    summary: message("command.help"),
     whileRunning: true,
     run(context) {
       context.list(
@@ -116,7 +116,7 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     name: "status",
-    summary: "model, data, sync and session",
+    summary: message("command.status"),
     whileRunning: true,
     run(context) {
       const { info } = context;
@@ -140,7 +140,7 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     name: "new",
-    summary: "start a new session",
+    summary: message("command.new"),
     whileRunning: false,
     run(context) {
       context.newSession();
@@ -148,7 +148,7 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     name: "resume",
-    summary: "resume an earlier session, here or in your Tauric account",
+    summary: message("command.resume"),
     whileRunning: false,
     run(context) {
       context.resume();
@@ -156,7 +156,7 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     name: "model",
-    summary: "choose the model this session and new ones run on",
+    summary: message("command.model"),
     whileRunning: false,
     run(context) {
       context.setup("model");
@@ -164,7 +164,7 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     name: "login",
-    summary: "connect a provider, or add a Tauric API key",
+    summary: message("command.login"),
     whileRunning: false,
     run(context) {
       context.setup("login");
@@ -172,7 +172,7 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     name: "agents",
-    summary: "the agents the main agent can ask",
+    summary: message("command.agents"),
     whileRunning: true,
     run(context, args) {
       showCatalog(context, context.info.agents ?? [], args, "agent");
@@ -180,7 +180,7 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     name: "skills",
-    summary: "the skills the main agent can load",
+    summary: message("command.skills"),
     whileRunning: true,
     run(context, args) {
       showCatalog(context, context.info.skills ?? [], args, "skill");
@@ -188,7 +188,7 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     name: "export",
-    summary: "save the last answer as a PDF report, the transcript as Markdown, or both",
+    summary: message("command.export"),
     whileRunning: true,
     run(context, args) {
       // `pdf` or `md`, then the file as typed (its own spaces kept); a bare path is the transcript's.
@@ -202,7 +202,7 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     name: "copy",
-    summary: "copy the last answer to the clipboard",
+    summary: message("command.copy"),
     whileRunning: true,
     run(context) {
       const answer = context.answer();
@@ -216,7 +216,7 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     name: "changelog",
-    summary: "what changed in this version",
+    summary: message("command.changelog"),
     whileRunning: true,
     run(context) {
       const { version } = context.info;
@@ -233,7 +233,7 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     name: "exit",
-    summary: "leave",
+    summary: message("command.exit"),
     whileRunning: true,
     run(context) {
       context.exit();

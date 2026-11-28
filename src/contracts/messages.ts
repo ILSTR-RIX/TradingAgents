@@ -5,9 +5,10 @@
  * reported problems, the questions it asks, and the one-line summary each tool call shows. Text
  * written only for the model is in agents/prompts.ts or, for a tool's results, with the tool, and text a
  * model or a source wrote is shown as written. Values that vary come in as
- * parameters; this module imports nothing.
+ * parameters; this module imports only its translations (messages-id.ts), chosen with TRADINGAGENTS_LANG.
  * Style: no em-dash and no middle dot.
  */
+import { indonesian, type Translation } from "./messages-id.js";
 
 /** A cap's name as a limit is called. */
 const CAP_WORDS: Record<string, string> = {
@@ -826,6 +827,32 @@ event odds from Polymarket; the rest is not available.
     `${source}'s storage allowance is full; this is not a fact about the market.`,
   "call.unreachable": ({ source, detail }: { source: string; detail: string }) =>
     `${source} could not be reached or answered unreadably; this is not a fact about the market. ${detail}`,
+
+  // A cited source as one line: "[1] quote AAPL (Yahoo, as of 2026-11-19)", "[6] Quant Research report".
+  "source.asOf": ({ date }: { date: string }) => `as of ${date}`,
+  "source.agentReport": ({ n, agent }: { n: number; agent: string }) => `[${n}] ${agent} report`,
+
+  // Slash commands and keys, as /help and the command menu list them
+  "command.help": () => "commands and keys",
+  "command.status": () => "model, data, sync and session",
+  "command.new": () => "start a new session",
+  "command.resume": () => "resume an earlier session, here or in your Tauric account",
+  "command.model": () => "choose the model this session and new ones run on",
+  "command.login": () => "connect a provider, or add a Tauric API key",
+  "command.agents": () => "the agents the main agent can ask",
+  "command.skills": () => "the skills the main agent can load",
+  "command.export": () => "save the last answer as a PDF report, the transcript as Markdown, or both",
+  "command.copy": () => "copy the last answer to the clipboard",
+  "command.changelog": () => "what changed in this version",
+  "command.exit": () => "leave",
+  "key.enter": () => "send; on an empty input, send the next question queued",
+  "key.newLine": () => "a new line; also Alt+Enter, Ctrl+J, or \\ then Enter",
+  "key.history": () => "earlier questions",
+  "key.search": () => "search earlier questions",
+  "key.mode": () => "switch mode: auto (the agent decides how to work) or plan (it proposes a plan first)",
+  "key.esc": () => "stop the answer, or close a menu",
+  "key.ctrlC": () => "clear the input, stop the answer, or leave",
+  "key.ctrlD": () => "leave (with an empty input)",
 } satisfies Record<string, (params: never) => string>;
 
 /** Bytes as people say them: 1 GB, 1.5 GB, 512 MB. */
@@ -859,12 +886,23 @@ function tokens(count: number): string {
   return `${(count / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
 }
 
-type MessageKey = keyof typeof catalog;
-type Params<K extends MessageKey> = Parameters<(typeof catalog)[K]>;
+export type Catalog = typeof catalog;
+type MessageKey = keyof Catalog;
+type Params<K extends MessageKey> = Parameters<Catalog[K]>;
+
+/**
+ * The catalog in the language TRADINGAGENTS_LANG names: `id` for Indonesian, else English. Read once, when
+ * the module loads, so text made at load (the usage) is in it too. A key the translation lacks is English.
+ */
+const translated: Translation | undefined =
+  process.env.TRADINGAGENTS_LANG?.trim().toLowerCase() === "id"
+    ? indonesian({ duration, tokens, formatBytes, signUpUrl: SIGN_UP_URL })
+    : undefined;
 
 /** The text for `key`, with its parameters. */
 export function message<K extends MessageKey>(key: K, ...params: Params<K>): string {
-  return (catalog[key] as (...args: Params<K>) => string)(...params);
+  const said = (translated as Partial<Catalog> | undefined)?.[key] ?? catalog[key];
+  return (said as (...args: Params<K>) => string)(...params);
 }
 
 /** Each provider as people see it named. */

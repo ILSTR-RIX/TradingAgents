@@ -6,6 +6,7 @@
  * sources. One function numbers the text, for every way an answer is shown.
  */
 import { z } from "zod";
+import { message } from "./messages.js";
 
 /** The main agent's tool that runs an agent; a call's label is the agent's name, its result the agent's report. */
 export const AGENT_TOOL = "run_agent";
@@ -29,8 +30,10 @@ export type Source = z.infer<typeof sourceSchema>;
  * report by the agent: "[6] Quant Research report".
  */
 export function sourceLine(source: Source): string {
-  if (source.tool === AGENT_TOOL) return `[${source.n}] ${source.source} report`;
-  const about = [source.source, ...(source.asOf ? [`as of ${source.asOf}`] : [])].join(", ");
+  if (source.tool === AGENT_TOOL) return message("source.agentReport", { n: source.n, agent: source.source });
+  const about = [source.source, ...(source.asOf ? [message("source.asOf", { date: source.asOf })] : [])].join(
+    ", ",
+  );
   return `[${source.n}] ${source.tool}${source.label ? ` ${source.label}` : ""} (${about})`;
 }
 
