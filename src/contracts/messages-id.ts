@@ -56,7 +56,7 @@ const CAP_WORDS: Record<string, string> = {
 
 const KEY_PURPOSE = "AI dan data";
 
-/** The built-in agents' descriptions as /agents shows them; the main agent reads the English ones. */
+/** The built-in agents' and skills' descriptions as /agents and /skills show them; the model reads the English ones. */
 const AGENT_DESCRIPTIONS: Record<string, string> = {
   equity:
     "Bisnis dan kinerja sebuah perusahaan: laporan keuangan dan filing, estimasi analis, multiple valuasi dan perusahaan pembanding, kepemilikan dan aksi korporasi, serta berita dan peristiwa perusahaan.",
@@ -65,6 +65,41 @@ const AGENT_DESCRIPTIONS: Record<string, string> = {
   quant:
     "Bagaimana instrumen diperdagangkan, dalam angka: return di beberapa rentang waktu, volatilitas dan drawdown, korelasi dan beta, indikator teknikal, screening sektor, serta sentimen dan posisi pasar di sekitar suatu saham bila datanya ada.",
   risk: "Apa yang bisa membuat suatu posisi merugi: drawdown dan risiko ekor (tail risk), volatilitas dan beta dalam konteksnya, kekuatan neraca, dan peristiwa ke depan, beserta tanda awal yang menunjukkan masing-masing.",
+};
+
+const SKILL_DESCRIPTIONS: Record<string, string> = {
+  "company-snapshot":
+    "Gambaran singkat satu saham: apa perusahaannya, harga dan pergerakan terakhirnya, valuasi, pandangan analis, tanggal laporan laba berikutnya, dan berita terbaru. Dipakai saat pengguna meminta gambaran umum sebuah perusahaan, bagaimana kinerja sebuah saham, atau hal yang perlu diketahui tentangnya secara sekilas.",
+  "dcf-valuation":
+    "Nilai intrinsik perusahaan dari discounted cash flow (DCF), dengan setiap asumsi disebutkan dan tabel sensitivitas. Dipakai saat pengguna menanyakan berapa nilai sebuah perusahaan, apakah harganya terlalu mahal atau murah menurut fundamentalnya, atau meminta DCF.",
+  "earnings-preview":
+    "Apa yang perlu ditunjukkan laporan laba perusahaan berikutnya: tanggalnya, konsensus EPS dan pendapatan, tren hasil terakhir, pergerakan saham menjelang laporan, dan hal yang perlu dicermati. Dipakai saat pengguna menanyakan laporan laba yang akan datang, apa yang bisa diharapkan dari laporan itu, atau apa yang perlu ditunjukkannya.",
+  "earnings-review":
+    "Apa yang ditunjukkan kuartal terakhir yang dilaporkan perusahaan: hasil dibandingkan tahun sebelumnya, margin dan arus kas, serta pendorongnya menurut manajemen. Dipakai saat pengguna menanyakan bagaimana kuartal atau hasil terakhir sebuah perusahaan.",
+  "filing-review":
+    "Isi 10-K atau 10-Q terbaru perusahaan pada bagian faktor risiko dan pembahasan manajemen, serta apa yang berubah dari filing setahun sebelumnya. Dipakai saat pengguna menanyakan risiko perusahaan seperti yang diungkapkannya, isi filing-nya, atau apa yang berubah di dalamnya.",
+  "full-analysis":
+    "Analisis riset lengkap satu perusahaan: bisnis dan kinerjanya, valuasi, pergerakan sahamnya, latar makro, risiko dan rentang kemungkinan hasil, ditimbang menjadi satu pandangan. Dipakai saat pengguna meminta analisis sebuah perusahaan, atau pandangan, peringkat, atau rekomendasi atasnya.",
+  "macro-outlook":
+    "Kondisi ekonomi AS dan gambaran makro pasar: pertumbuhan, tenaga kerja, inflasi, suku bunga kebijakan dan ekspektasinya, kurva imbal hasil, kredit dan volatilitas. Dipakai saat pengguna menanyakan ekonomi, The Fed, suku bunga atau inflasi, atau meminta latar makro.",
+  "market-brief":
+    "Apa yang menggerakkan pasar di sesi terakhir dan mengapa: indeks, sektor, saham dengan pergerakan terbesar, suku bunga, komoditas dan kripto, beserta berita di baliknya. Dipakai saat pengguna menanyakan bagaimana pasar hari ini, apa yang bergerak, atau meminta ringkasan harian.",
+  "performance-comparison":
+    "Dua sampai lima instrumen berdampingan: return di beberapa rentang waktu, volatilitas, drawdown, return yang disesuaikan risiko, beta terhadap pasar, dan untuk perusahaan, fundamental dan valuasi. Dipakai saat pengguna meminta perbandingan saham, reksa dana atau instrumen lain, kinerja satu terhadap yang lain, atau mana yang lebih baik menurut suatu ukuran.",
+  "portfolio-review":
+    "Bagaimana sekumpulan kepemilikan berperilaku bersama: bobot dan konsentrasi, korelasi, volatilitas gabungan, drawdown dan risiko ekor, porsi risiko tiap kepemilikan, dan beta terhadap acuan (benchmark), dengan bobot alternatif bila diminta. Dipakai saat pengguna menanyakan seberapa berisiko atau terdiversifikasi sebuah portofolio, apa yang mendorong risikonya, bagaimana kepemilikannya saling bekerja, atau bagaimana perbandingannya dengan bobot lain.",
+  "relative-valuation":
+    "Valuasi perusahaan dibandingkan perusahaan sejenis berdasarkan multiple (P/E, forward P/E, PEG, price to book, price to sales), dan berapa nilainya pada median perusahaan sejenis. Dipakai saat pengguna menanyakan apakah sebuah perusahaan murah atau mahal dibanding yang lain, atau meminta perusahaan pembanding.",
+  "risk-assessment":
+    "Risiko memegang satu saham atau instrumen lain: risiko harga (volatilitas, drawdown, VaR, return yang disesuaikan risiko, beta terhadap pasar), kesehatan neraca, dan peristiwa yang bisa menggerakkannya, beserta hal yang akan mengubah pandangan. Dipakai saat pengguna menanyakan seberapa berisiko sebuah kepemilikan, potensi turunnya, atau apa yang bisa membuatnya merugi.",
+  "scenario-analysis":
+    "Skenario bull, base dan bear untuk sebuah perusahaan atau posisi, masing-masing dengan pendorongnya, nilai atau pergerakan yang tersirat, dan tanda bahwa skenario itu sedang terjadi. Dipakai saat pengguna menanyakan apa yang bisa terjadi, potensi naik dan turun, atau rentang di sekitar suatu pandangan.",
+  "sector-review":
+    "Satu sektor dalam suatu rentang waktu: kinerjanya terhadap pasar, posisinya dalam rotasi sektor, perusahaan yang memimpin dan tertinggal secara fundamental, dan sebaran valuasi di dalamnya. Dipakai saat pengguna menanyakan bagaimana kinerja sebuah sektor, apakah sektor itu memimpin atau tertinggal dari pasar, atau perusahaan mana yang memimpinnya.",
+  "technical-analysis":
+    "Tren, momentum, volatilitas dan level harga satu instrumen dari indikator teknikal dan riwayat harganya, dibaca sebagai bukti perilaku harga, bukan sebagai sinyal. Dipakai saat pengguna menanyakan grafik, tren, support dan resistance, apakah sesuatu tampak overbought atau oversold, atau indikator seperti RSI, MACD atau moving average.",
+  "thesis-review":
+    "Tantangan terstruktur terhadap suatu pandangan sebelum dijalankan: argumen devil's advocate yang menentangnya, pre-mortem, pemeriksaan seberapa beda pandangan itu dari konsensus, dan risiko yang bisa mematahkannya. Dipakai saat pengguna meminta uji ketahanan sebuah tesis, argumen tandingannya, atau apa yang akan membuktikan suatu pandangan salah.",
 };
 
 /** How a stored key is named when asked for: its provider's name, or the model server's. */
@@ -466,7 +501,8 @@ dari Yahoo dan peluang kejadian dari Polymarket; sisanya tidak tersedia.
     "app.catalogBuiltIn": () => "Bawaan",
     "app.catalogBuiltInAside": () => "bawaan",
     "app.catalogUser": () => "Milik Anda",
-    "app.catalogAgentDescription": ({ name, description }) => AGENT_DESCRIPTIONS[name] ?? description,
+    "app.catalogDescription": ({ kind, name, description }) =>
+      (kind === "agent" ? AGENT_DESCRIPTIONS : SKILL_DESCRIPTIONS)[name] ?? description,
     "app.catalogUnavailable": () => "tidak tersedia di session ini",
     "app.catalogNone": ({ kind, name }) =>
       `Tidak ada ${kind} bernama ${name}: /${kind}s menampilkan daftarnya.`,

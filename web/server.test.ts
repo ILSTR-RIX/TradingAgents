@@ -101,10 +101,11 @@ afterAll(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
+// The first start compiles the server, which can take longer than the default 5s.
 test("refuses to start without WEB_PASSWORD", async () => {
   const server = await start(home, { WEB_PASSWORD: undefined });
   expect(await server.exited).toBe(2);
-});
+}, 30_000);
 
 describe("signed out", () => {
   let server: Server;
@@ -233,18 +234,26 @@ describe("signed in", () => {
 });
 
 describe("in Indonesian", () => {
-  test("describes each built-in agent in Indonesian", async () => {
+  test("describes each built-in agent and skill in Indonesian", async () => {
     const server = await start(home, { TRADINGAGENTS_LANG: "id" });
     try {
       const cookie = (await signIn(server)).cookie ?? "";
-      const { items } = (await (await call(server, cookie, "/api/agents")).json()) as {
-        items: { name: string; description: string; builtIn: boolean }[];
+      const builtIn = async (kind: "agents" | "skills") => {
+        const { items } = (await (await call(server, cookie, `/api/${kind}`)).json()) as {
+          items: { name: string; description: string; builtIn: boolean }[];
+        };
+        return items.filter((item) => item.builtIn);
       };
-      const builtIn = items.filter((item) => item.builtIn);
-      expect(builtIn.map((item) => item.name).sort()).toEqual(["equity", "macro", "quant", "risk"]);
-      // Each is the translation, not the agent file's English, which the main agent still reads.
-      for (const item of builtIn) expect(item.description).toMatch(/ dan /);
-      expect(builtIn.find((item) => item.name === "equity")?.description).toStartWith("Bisnis dan kinerja");
+      const agents = await builtIn("agents");
+      const skills = await builtIn("skills");
+      expect(agents.map((item) => item.name).sort()).toEqual(["equity", "macro", "quant", "risk"]);
+      expect(skills.length).toBeGreaterThan(0);
+      // Each is the translation, not the file's English, which the model still reads.
+      for (const item of [...agents, ...skills]) expect(item.description).toMatch(/ dan /);
+      expect(agents.find((item) => item.name === "equity")?.description).toStartWith("Bisnis dan kinerja");
+      expect(skills.find((item) => item.name === "dcf-valuation")?.description).toStartWith(
+        "Nilai intrinsik",
+      );
     } finally {
       await server.stop();
     }

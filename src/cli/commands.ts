@@ -1,5 +1,5 @@
 // Copyright 2026 Tauric Research
-// Modified 2026 by ILSTR-RIX: command summaries, key help and built-in agents' descriptions read from the message catalog, so they can be translated
+// Modified 2026 by ILSTR-RIX: command summaries, key help and built-in agents' and skills' descriptions read from the message catalog, so they can be translated
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The slash commands: one registry that the command menu, `/help` and the input all read. A command acts
@@ -356,10 +356,10 @@ function showCatalog(
   name: string,
   kind: "agent" | "skill",
 ): void {
-  // A built-in agent's description in the catalog's language; the main agent reads the agent file's own.
+  // A built-in one's description in the catalog's language; the model reads the file's own.
   const description = (item: CatalogItem) =>
-    kind === "agent" && item.builtIn
-      ? message("app.catalogAgentDescription", { name: item.name, description: item.description })
+    item.builtIn
+      ? message("app.catalogDescription", { kind, name: item.name, description: item.description })
       : item.description;
   const row = (item: CatalogItem) => ({
     name: item.name,

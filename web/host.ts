@@ -686,10 +686,14 @@ export async function catalogOf(kind: "agents" | "skills", id: string | undefine
   }
   return items.map(({ name, description, source }) => ({
     name,
-    // A built-in agent's description in the catalog's language; the main agent reads the agent file's own.
+    // A built-in one's description in the catalog's language; the model reads the file's own.
     description:
-      kind === "agents" && source === BUILT_IN
-        ? message("app.catalogAgentDescription", { name, description }).trim()
+      source === BUILT_IN
+        ? message("app.catalogDescription", {
+            kind: kind === "agents" ? "agent" : "skill",
+            name,
+            description,
+          }).trim()
         : description.trim(),
     builtIn: source === BUILT_IN,
     available: offered.includes(name),
