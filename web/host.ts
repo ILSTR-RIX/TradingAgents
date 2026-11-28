@@ -16,7 +16,15 @@ import { readFile } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { join } from "node:path";
 import { resolveStartup, type StartupDeps } from "../src/cli/startup.js";
-import { loadSettings, resolvePaths, SESSIONS_DIR } from "../src/config/index.js";
+import {
+  addToHistory,
+  limitFlags,
+  loadHistory,
+  loadSettings,
+  resolveLimits,
+  resolvePaths,
+  SESSIONS_DIR,
+} from "../src/config/index.js";
 import {
   APP_NAME,
   carriesOut,
@@ -34,6 +42,7 @@ import {
 } from "../src/contracts/index.js";
 import { REQUEST_MS } from "../src/contracts/limits.js";
 import {
+  agentLimitProblems,
   BUILT_IN,
   type Catalog,
   chatgptAuth,
@@ -81,11 +90,19 @@ export async function loadUserCatalog(): Promise<string[]> {
   }
 }
 
-// --- the page's model -----------------------------------------------------------------------------------
+// --- what the page chose: the model new sessions start on, and limits ------------------------------------
 
-const CHOICE_FILE = join(paths.home, "web.json");
-/** The model new sessions start on, chosen with /model; the settings' own when none is. */
-let chosen: RouteName | undefined;
+const STATE_FILE = join(paths.home, "web.json");
+/**
+ * What the page chose, kept in web.json: the model new sessions start on (/model; the settings' own when
+ * none), and limits over config.json's, written as `--limit` flags are (/limit).
+ */
+let state: { model?: RouteName; limits?: string[] } = {};
+
+/** The page's limits as a settings layer, over config.json's as the command line's would be. */
+const limitLayer = () => limitFlags(state.limits ?? []).layer;
+
+const saveState = () => writeAtomic(STATE_FILE, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
 
 /** A route as the page or web.json gives it, or undefined when it is not one. */
 export function routeFrom(value: unknown): RouteName | undefined {
@@ -106,20 +123,38 @@ export function routeFrom(value: unknown): RouteName | undefined {
   };
 }
 
-/** Read the model chosen with /model before the server last stopped; a file that cannot be read is said. */
-export async function loadChoice(): Promise<string | undefined> {
+/** Read what the page chose before the server last stopped; what cannot be used is said and left out. */
+export async function loadState(): Promise<string[]> {
   let text: string;
   try {
-    text = await readFile(CHOICE_FILE, "utf8");
+    text = await readFile(STATE_FILE, "utf8");
   } catch {
-    return undefined;
+    return [];
   }
+  let saved: { model?: unknown; limits?: unknown };
   try {
-    chosen = routeFrom((JSON.parse(text) as { model?: unknown }).model);
-    return chosen ? undefined : `${CHOICE_FILE}: model tidak dikenali; memakai model dari pengaturan.`;
+    saved = JSON.parse(text);
   } catch {
-    return `${CHOICE_FILE}: bukan JSON; memakai model dari pengaturan.`;
+    return [`${STATE_FILE}: bukan JSON; memakai model dan batas dari pengaturan.`];
   }
+  const problems: string[] = [];
+  const model = saved.model === undefined ? undefined : routeFrom(saved.model);
+  if (saved.model !== undefined && !model)
+    problems.push(`${STATE_FILE}: model tidak dikenali; memakai model dari pengaturan.`);
+  const limits = Array.isArray(saved.limits)
+    ? saved.limits.filter((flag): flag is string => typeof flag === "string")
+    : [];
+  const refused = limitProblems(limits);
+  if (refused.length) problems.push(`${STATE_FILE}: batas tidak dipakai: ${refused.join("; ")}`);
+  state = { ...(model ? { model } : {}), ...(limits.length && !refused.length ? { limits } : {}) };
+  return problems;
+}
+
+/** What is wrong with limits written as `--limit` flags, as the terminal says it; none when they can be used. */
+function limitProblems(flags: readonly string[]): string[] {
+  const { layer, problems } = limitFlags(flags);
+  const resolved = resolveLimits(layer);
+  return [...problems, ...resolved.problems, ...agentLimitProblems(resolved.limits, catalog)];
 }
 
 /** A route as startup flags, as `--model` and `--reasoning` would give it. */
@@ -156,7 +191,7 @@ const opening = new Map<string, Promise<Open>>();
 export const runs = new Map<string, Run>();
 
 const startupDeps = (resumeId: string | undefined): StartupDeps => ({
-  load: (flags) => loadSettings(process.env, { flags, paths }),
+  load: (flags) => loadSettings(process.env, { flags, paths, limits: limitLayer() }),
   signedIn: () =>
     chatgptAuth(paths.chatgptAuth)
       .canUsePlan()
@@ -170,7 +205,7 @@ const startupDeps = (resumeId: string | undefined): StartupDeps => ({
  * that model cannot be used now.
  */
 async function settingsFor(resumeId: string | undefined, route?: RouteName) {
-  const flags = route ? flagsOf(route) : !resumeId && chosen ? flagsOf(chosen) : {};
+  const flags = route ? flagsOf(route) : !resumeId && state.model ? flagsOf(state.model) : {};
   const startup = await resolveStartup(flags, startupDeps(route ? undefined : resumeId), {
     interactive: false,
   });
@@ -402,7 +437,7 @@ async function routeNow(id: string | undefined): Promise<RouteName | undefined> 
   const entry = id ? open.get(id) : undefined;
   if (entry) return routeOf(entry.model);
   if (id) return savedRoute(paths.home, id).catch(() => undefined);
-  if (chosen) return chosen;
+  if (state.model) return state.model;
   const settings = await loadSettings(process.env, { paths });
   return settings.model ? routeOf(settings.model) : settings.choice;
 }
@@ -506,8 +541,8 @@ export async function chooseModel(route: RouteName, id: string | undefined): Pro
     entry.window = on.window;
     idleLater(entry);
   }
-  chosen = named;
-  await writeAtomic(CHOICE_FILE, `${JSON.stringify({ model: named }, null, 2)}\n`, { mode: 0o600 });
+  state = { ...state, model: named };
+  await saveState();
   return on.notices;
 }
 
@@ -537,6 +572,90 @@ export async function statusOf(id: string | undefined) {
     ["versi", VERSION],
   ];
   return rows.flatMap(([name, text]) => (text === undefined ? [] : [{ name, text }]));
+}
+
+/** A count or a duration of a limit as it is written: 30, 20m, 90s. */
+function limitText(value: number | undefined, duration = false): string {
+  if (value === undefined) return "tanpa batas";
+  if (!duration) return String(value);
+  for (const [unit, ms] of [
+    ["h", 3_600_000],
+    ["m", 60_000],
+  ] as const)
+    if (value % ms === 0) return `${value / ms}${unit}`;
+  return `${Math.round(value / 1_000)}s`;
+}
+
+/** What `/limit` shows: the limits a question runs under now, and those the page set over config.json's. */
+export async function limitsNow() {
+  const { limits } = await loadSettings(process.env, { paths, limits: limitLayer() });
+  const rows: [string, string][] = [
+    ["question.steps", limitText(limits.question.steps)],
+    ["question.tokens", limitText(limits.question.tokens)],
+    ["question.time", limitText(limits.question.timeMs, true)],
+    ["subagentsPerQuestion", limitText(limits.subagentsPerQuestion)],
+    ...Object.entries(limits.agents).flatMap(([name, own]) => [
+      ...(own.steps !== undefined
+        ? [[`agents.${name}.steps`, limitText(own.steps)] as [string, string]]
+        : []),
+      ...(own.tokens !== undefined
+        ? [[`agents.${name}.tokens`, limitText(own.tokens)] as [string, string]]
+        : []),
+      ...(own.timeMs !== undefined
+        ? [[`agents.${name}.time`, limitText(own.timeMs, true)] as [string, string]]
+        : []),
+    ]),
+  ];
+  return { rows: rows.map(([name, text]) => ({ name, text })), set: state.limits ?? [] };
+}
+
+/**
+ * `/limit key=value …` (over what the page set before, key by key) or `/limit reset`: the limits new
+ * questions run under, in session `id` from its next question and in new sessions. Refused with what is
+ * wrong, as the terminal says it of `--limit`, and nothing changes.
+ */
+export async function setLimits(change: { set: string[] } | { reset: true }, id: string | undefined) {
+  if (id && isRunning(id)) throw new Refused(409, "/limit bisa dipakai setelah jawaban ini selesai.");
+  const keyOf = (flag: string) => flag.slice(0, flag.indexOf("=")).trim();
+  const given = "set" in change ? change.set.map((flag) => flag.trim()).filter(Boolean) : [];
+  const limits =
+    "reset" in change
+      ? []
+      : [
+          ...(state.limits ?? []).filter((flag) => !given.some((one) => keyOf(one) === keyOf(flag))),
+          ...given,
+        ];
+  const refused = limitProblems(limits);
+  if (refused.length) throw new Refused(400, refused.join("\n"));
+  const { limits: _, ...rest } = state;
+  state = { ...rest, ...(limits.length ? { limits } : {}) };
+  await saveState();
+  // The open session goes on, on its own model, under the new limits from its next question.
+  const entry = id ? open.get(id) : undefined;
+  if (entry) {
+    const on = await runsOn(undefined, routeOf(entry.model));
+    entry.session.switchTo({
+      build: on.build,
+      route: routeOf(on.model),
+      replayKey: modelReplayKey(on.model),
+      ...(on.sync ? { sync: on.sync } : {}),
+    });
+    entry.window = on.window;
+  }
+  return limitsNow();
+}
+
+/** Earlier questions for Up/Down and Ctrl+R, oldest first: the terminal's own, shared with it. */
+export const pastQuestions = () => loadHistory(paths);
+
+let remembering: Promise<unknown> = Promise.resolve();
+/** Keep `question` among the earlier questions, one write at a time; a list that cannot be kept is said. */
+export function remember(question: string) {
+  remembering = remembering
+    .then(() => addToHistory(question, paths))
+    .catch((error: unknown) =>
+      console.warn(message("app.historyUnsaved", { reason: engineErrorText(error) })),
+    );
 }
 
 /**

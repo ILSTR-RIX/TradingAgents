@@ -11,7 +11,8 @@
 import "./env.js";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import type { Mode } from "../src/contracts/index.js";
+import { CHANGELOG } from "../src/cli/changelog.generated.js";
+import { type Mode, VERSION } from "../src/contracts/index.js";
 import { SESSION_ID } from "../src/engine/engine.js";
 import { SessionError } from "../src/engine/index.js";
 import { exportMarkdown, exportPdf, planReady, RUN_PLAN, savedEvents } from "./history.js";
@@ -21,10 +22,13 @@ import {
   catalogOf,
   chooseModel,
   closeAll,
-  loadChoice,
+  limitsNow,
+  loadState,
   loadUserCatalog,
   modelChoices,
+  pastQuestions,
   Refused,
+  remember,
   removeSession,
   routeFrom,
   runningCount,
@@ -32,6 +36,7 @@ import {
   runs,
   sessionList,
   sessionsDir,
+  setLimits,
   statusOf,
 } from "./host.js";
 import page from "./index.html" with { type: "text" };
@@ -196,6 +201,8 @@ async function askRoute(req: IncomingMessage, res: ServerResponse) {
   if (runningCount() >= MAX_RUNS)
     return json(res, 429, { error: `Sudah ${MAX_RUNS} pertanyaan berjalan; coba lagi sebentar lagi.` });
   const run = await ask(question, session, mode);
+  // What was typed in the input is kept for Up and Ctrl+R once the engine took it, as the terminal keeps it.
+  if (!runPlan && "history" in body && body.history === true) remember(question);
   json(res, 200, { run: run.id, session: run.session });
 }
 
@@ -222,6 +229,20 @@ async function modelRoute(req: IncomingMessage, res: ServerResponse) {
     return json(res, 400, { error: "Itu bukan id session." });
   const notices = await chooseModel(route, session);
   json(res, 200, { model: route, notices });
+}
+
+/** `/limit key=value …` or `/limit reset`: the limits new questions run under (see setLimits). */
+async function limitsRoute(req: IncomingMessage, res: ServerResponse) {
+  const body = await readJson(req);
+  if (typeof body === "string") return json(res, 400, { error: body });
+  const reset = "reset" in body && body.reset === true;
+  const set = "set" in body && Array.isArray(body.set) ? body.set : undefined;
+  if (!reset && (!set?.length || set.some((flag) => typeof flag !== "string" || flag.length > 200)))
+    return json(res, 400, { error: "Tulis batas sebagai key=value, misalnya /limit question.time=20m." });
+  const session = "session" in body && body.session ? body.session : undefined;
+  if (session !== undefined && (typeof session !== "string" || !SESSION_ID.test(session)))
+    return json(res, 400, { error: "Itu bukan id session." });
+  json(res, 200, await setLimits(reset ? { reset: true } : { set: set as string[] }, session));
 }
 
 /** `/export pdf` (the last answer as a report) or `/export md` (the session's transcript), as a download. */
@@ -273,6 +294,15 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   if (req.method === "GET" && path === "/api/sessions")
     return json(res, 200, { sessions: await sessionList() });
   if (req.method === "POST" && path === "/api/model") return modelRoute(req, res);
+  if (req.method === "POST" && path === "/api/limits") return limitsRoute(req, res);
+  if (req.method === "GET" && path === "/api/limits") return json(res, 200, await limitsNow());
+  if (req.method === "GET" && path === "/api/history")
+    return json(res, 200, { entries: await pastQuestions() });
+  if (req.method === "GET" && path === "/api/changelog")
+    return json(res, 200, {
+      version: VERSION,
+      sections: CHANGELOG.find((entry) => entry.version === VERSION)?.sections ?? [],
+    });
 
   // What the page asks of a session (or of a new one, without `session`).
   const asked = url.searchParams.get("session") || undefined;
@@ -337,6 +367,5 @@ process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
 
 for (const notice of await loadUserCatalog()) console.warn(`catalog: ${notice}`);
-const choiceProblem = await loadChoice();
-if (choiceProblem) console.warn(choiceProblem);
+for (const problem of await loadState()) console.warn(problem);
 server.listen(PORT, "0.0.0.0", () => console.log(`TradingAgents web on port ${PORT}`));

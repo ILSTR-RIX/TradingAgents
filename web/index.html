@@ -101,6 +101,11 @@
   .agent-tools { margin-left: 1.4em; padding-left: 10px; border-left: 1px dashed var(--line); }
   .stats { color: var(--muted); font-size: 13px; margin: 4px 0 12px; }
   #status { color: var(--muted); font-size: 14px; margin-bottom: 6px; }
+  #queue { font-size: 14px; color: var(--muted); margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #search { margin-bottom: 6px; font-size: 14px; }
+  #search input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); width: min(420px, 100%); }
+  #search .note, #queue .note { color: var(--muted); }
+  .error { white-space: pre-wrap; }
   #model-now { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
   .catalog-item { margin: 6px 0; }
   .catalog .off { color: var(--warn); font-size: 13px; }
@@ -138,15 +143,20 @@
   <div id="log" aria-live="polite"></div>
   <form class="composer" id="form">
     <div id="menu" role="listbox" aria-label="Slash command" hidden></div>
+    <div id="queue" aria-live="polite" hidden></div>
+    <div id="search" hidden>
+      <label for="search-input">Cari pertanyaan sebelumnya <span class="note">(Ctrl+R berikutnya, Enter pakai, Esc batal)</span></label>
+      <input type="text" id="search-input" autocomplete="off"> <span class="note" id="search-note" aria-live="polite"></span>
+    </div>
     <div id="status" role="status" hidden></div>
     <div class="row">
       <button type="button" id="mode" aria-pressed="false" title="Ganti mode (auto atau plan)">auto</button>
       <label class="visually-hidden" for="q">Pertanyaan atau slash command</label>
-      <textarea id="q" name="q" placeholder="Tanya sesuatu, misalnya: Bandingkan AAPL dan MSFT setahun terakhir. Ketik / untuk perintah." required aria-describedby="hint" aria-controls="menu"></textarea>
+      <textarea id="q" name="q" placeholder="Tanya sesuatu, misalnya: Bandingkan AAPL dan MSFT setahun terakhir. Ketik / untuk perintah." aria-describedby="hint" aria-controls="menu"></textarea>
       <button type="submit" class="primary" id="send">Kirim</button>
       <button type="button" id="stop" hidden>Stop</button>
     </div>
-    <div class="hint" id="hint">Mode <b>auto</b>: agent langsung meneliti. Mode <b>plan</b>: agent menyusun rencana riset dulu untuk Anda setujui. Enter mengirim, Shift+Enter baris baru.</div>
+    <div class="hint" id="hint">Mode <b>auto</b>: agent langsung meneliti. Mode <b>plan</b>: agent menyusun rencana riset dulu untuk Anda setujui. Enter mengirim, Shift+Enter baris baru, ↑ pertanyaan sebelumnya, Ctrl+R mencari. Pertanyaan yang dikirim saat jawaban berjalan masuk antrean.</div>
   </form>
 </main>
 <dialog id="sessions-dialog" aria-labelledby="sessions-title">
@@ -191,7 +201,9 @@
     { name: "agents", args: "", about: "agent yang bisa ditanya agent utama" },
     { name: "skills", args: "", about: "skill yang bisa dimuat agent utama" },
     { name: "export", args: "[pdf|md]", about: "unduh jawaban terakhir sebagai laporan PDF, atau seluruh session sebagai Markdown" },
+    { name: "limit", args: "[key=value … | reset]", about: "batas langkah, token, dan waktu tiap pertanyaan" },
     { name: "copy", args: "", about: "salin jawaban terakhir ke clipboard" },
+    { name: "changelog", args: "", about: "apa yang berubah di versi ini" },
   ];
 
   /** The session this browser is in, its mode, and the question it is following, if any: kept across reloads. */
@@ -237,7 +249,83 @@
     modeButton.setAttribute("aria-pressed", String(mode === "plan"));
   }
   const showSession = () => { sessionLabel.textContent = session ? `Session ${session}` : "Session baru"; };
-  const busy = (on) => { send.disabled = on; q.disabled = on; stopButton.hidden = !on; statusLine.hidden = !on; if (!on) q.focus(); };
+  // While a question runs the input stays open: what is sent then joins the queue.
+  const busy = (on) => { send.textContent = on ? "Antrekan" : "Kirim"; stopButton.hidden = !on; statusLine.hidden = !on; q.focus(); };
+
+  // --- the queue: questions sent while one runs go one at a time once it completes, as in the terminal ---------
+
+  /** Waiting questions ({ question, mode }), and whether a stop or a failure paused them; kept across reloads. */
+  let queue = JSON.parse(localStorage.getItem("queue") || "[]");
+  let paused = localStorage.getItem("queuePaused") === "1";
+  function saveQueue() {
+    if (!queue.length) paused = false;
+    localStorage.setItem("queue", JSON.stringify(queue));
+    localStorage.setItem("queuePaused", paused ? "1" : "0");
+    const box = $("queue");
+    box.hidden = !queue.length;
+    const flat = (text) => text.replace(/\s+/g, " ");
+    box.replaceChildren(
+      ...(paused ? [el("div", { className: "notice", textContent: "Antrean dijeda: Enter di kolom kosong mengirim yang berikutnya, ↑ mengambilnya kembali." })] : []),
+      ...queue.slice(0, 3).map((item) => el("div", { className: "queued" }, badge(item.mode), `Antre: ${flat(item.question)}`)),
+      ...(queue.length > 3 ? [el("div", { className: "queued", textContent: `+${queue.length - 3} lagi dalam antrean` })] : []),
+    );
+  }
+  /** Send the next waiting question. */
+  function sendNext() {
+    const next = queue.shift();
+    saveQueue();
+    if (next) ask(next.question, next.mode, false, true);
+  }
+  const clearQueue = () => { queue = []; saveQueue(); };
+
+  // --- earlier questions: Up/Down go through them, Ctrl+R searches them; shared with the terminal ------------
+
+  /** Earlier questions, oldest first; how far back Up has gone (0 = what is being typed), and that draft. */
+  let asked = [];
+  let back = 0, draft = "";
+  /** The list with `question` last, moved there if it was asked before, as the terminal keeps it. */
+  const withQuestion = (question) => { asked = [...asked.filter((one) => one !== question), question].slice(-100); };
+  function browseTo(n) {
+    if (back === 0) draft = q.value;
+    back = n;
+    q.value = n === 0 ? draft : asked[asked.length - n];
+    q.setSelectionRange(q.value.length, q.value.length);
+    updateMenu();
+  }
+  /** Ctrl+R: what is searched for, which match (0 = newest), and the input to go back to on Esc. */
+  let search;
+  const found = (query, skip) => [...asked].reverse().filter((one) => one.toLowerCase().includes(query.toLowerCase()))[skip];
+  function openSearch() {
+    search = { draft: q.value, skip: 0 };
+    $("search").hidden = false;
+    $("search-input").value = "";
+    $("search-note").textContent = "";
+    $("search-input").focus();
+  }
+  function showFound() {
+    const query = $("search-input").value;
+    const match = query ? found(query, search.skip) : undefined;
+    q.value = match ?? search.draft;
+    $("search-note").textContent = query && match === undefined ? "tidak ada yang cocok" : "";
+  }
+  function closeSearch(keep) {
+    const match = keep && $("search-input").value ? found($("search-input").value, search.skip) : undefined;
+    q.value = match ?? search.draft;
+    search = undefined;
+    back = 0;
+    $("search").hidden = true;
+    q.focus();
+    q.setSelectionRange(q.value.length, q.value.length);
+  }
+  $("search-input").addEventListener("input", () => { search.skip = 0; showFound(); });
+  $("search-input").addEventListener("keydown", (e) => {
+    if (e.ctrlKey && e.key.toLowerCase() === "r") {
+      e.preventDefault();
+      if (found($("search-input").value, search.skip + 1) !== undefined) search.skip++;
+      showFound();
+    } else if (e.key === "Escape") { e.preventDefault(); closeSearch(false); }
+    else if (["Enter", "Tab", "ArrowUp", "ArrowDown"].includes(e.key)) { e.preventDefault(); closeSearch(true); }
+  });
   const showSignIn = () => { $("app").hidden = true; $("signin").hidden = false; $("signin").user.focus(); };
   const removeOffers = () => { for (const node of log.querySelectorAll(".offer")) node.remove(); };
 
@@ -411,6 +499,7 @@
     else if (m.type === "planReady") t.planReady = true;
     else if (m.type === "done") {
       t.done = true;
+      t.status = m.status;
       // What was still running when the turn ended stopped with it.
       for (const node of log.querySelectorAll('[data-state="running"]')) node.dataset.state = "stopped";
       if (STATUS[m.status]) say("notice", `Berakhir: ${STATUS[m.status]}`);
@@ -463,22 +552,32 @@
       if (!current.done) await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** retry++, 15000)));
     }
     if (current.draft.className === "draft" && !current.draft.textContent) current.draft.remove();
-    const ready = current.planReady;
+    const { planReady: ready, status: ended } = current;
     localStorage.removeItem("run");
     current = undefined;
     busy(false);
+    // The next waiting question goes when this one completed; a stop or a failure pauses the queue.
+    if (queue.length && !paused) {
+      if (ended === "completed") return sendNext();
+      paused = true;
+      saveQueue();
+    }
     if (ready) offerPlan();
     else log.querySelector("form.offer-questions:last-of-type input:not(:disabled)")?.focus();
   }
 
-  /** Ask `question` in `askedMode`; `runPlan` runs the proposed plan as it stands instead. */
-  async function ask(question, askedMode, runPlan = false) {
+  /** Ask `question` in `askedMode`; `runPlan` runs the proposed plan as it stands instead; `typed` keeps it for Up. */
+  async function ask(question, askedMode, runPlan = false, typed = false) {
     removeOffers();
+    if (log.children.length === 1 && log.firstChild.className === "info") log.replaceChildren();
     try {
-      const { run } = await api("/api/ask", runPlan ? { runPlan, session } : { question, session, mode: askedMode });
+      const { run } = await api("/api/ask", runPlan ? { runPlan, session } : { question, session, mode: askedMode, history: typed });
+      if (typed) withQuestion(question);
       await follow(run);
     } catch (err) {
       say("error", err.message);
+      // What is still waiting waits for Enter rather than following a question that did not go.
+      if (queue.length) { paused = true; saveQueue(); }
     }
   }
 
@@ -521,10 +620,42 @@
     list.append(
       el("dt", { textContent: "auto / plan" }), el("dd", { textContent: "tombol di kiri kolom pertanyaan: auto langsung meneliti; plan menyusun rencana riset dulu, lalu Run it menjalankannya" }),
       el("dt", { textContent: "Enter · Shift+Enter" }), el("dd", { textContent: "kirim · baris baru" }),
+      el("dt", { textContent: "↑ · ↓" }), el("dd", { textContent: "pertanyaan sebelumnya · berikutnya (riwayat yang sama dengan terminal); ↑ di kolom kosong mengambil kembali pertanyaan terakhir di antrean" }),
+      el("dt", { textContent: "Ctrl+R" }), el("dd", { textContent: "cari pertanyaan sebelumnya" }),
+      el("dt", { textContent: "Antrean" }), el("dd", { textContent: "pertanyaan yang dikirim saat jawaban berjalan dikirim satu per satu setelahnya; bila jawaban dihentikan atau gagal, antrean dijeda sampai Enter di kolom kosong" }),
       el("dt", { textContent: "Stop" }), el("dd", { textContent: "menghentikan pertanyaan yang sedang berjalan (seperti Esc di terminal)" }),
     );
     add(el("div", { className: "card" }, el("b", { textContent: "Perintah" }), list,
       el("div", { className: "note", textContent: "Bagian Proses di setiap jawaban menampilkan pemikiran model, setiap tool (misalnya price_history) dengan hasilnya, dan setiap agent; nama tool, agent, dan skill tetap dalam istilah aslinya." })));
+  }
+
+  /** `/limit`: the limits a question runs under; with key=value pairs, sets them (over earlier ones, key by key); `reset` clears the page's. */
+  async function limits(args) {
+    try {
+      const data = !args
+        ? await api("/api/limits")
+        : await api("/api/limits", { ...(args.toLowerCase() === "reset" ? { reset: true } : { set: args.split(/\s+/) }), ...(session ? { session } : {}) });
+      const list = el("dl", { className: "help" });
+      for (const row of data.rows) list.append(el("dt", { textContent: row.name }), el("dd", { textContent: row.text }));
+      add(el("div", { className: "card" }, el("b", { textContent: "/limit" }), list,
+        el("div", { className: "note", textContent: data.set.length ? `Diatur dari web: ${data.set.join(" ")}` : "Belum ada batas yang diatur dari web; yang tampil adalah bawaan atau dari config.json." }),
+        el("div", { className: "note", textContent: args ? `Berlaku mulai pertanyaan berikutnya${session ? " di session ini" : ""} dan untuk session baru.` : "Contoh: /limit question.time=20m question.steps=40, /limit agents.equity.steps=10, /limit subagentsPerQuestion=3, /limit reset. Waktu ditulis 90s, 20m, atau 2h." })));
+    } catch (err) {
+      say("error", err.message);
+    }
+  }
+
+  /** `/changelog`: what changed in this version, as the release notes say it. */
+  async function changelog() {
+    try {
+      const { version, sections } = await api("/api/changelog");
+      if (!sections.length) return say("info", `Tidak ada catatan rilis untuk versi ${version}.`);
+      add(el("div", { className: "card" }, el("b", { textContent: `Yang baru di versi ${version}` }),
+        ...sections.flatMap((section) => [section.heading ? el("div", { textContent: section.heading }) : undefined, el("ul", {}, ...section.items.map((item) => el("li", { textContent: item })))]),
+        el("div", { className: "note", textContent: "Catatan rilis dari Tauric Research, dalam bahasa aslinya." })));
+    } catch (err) {
+      say("error", err.message);
+    }
   }
 
   async function status() {
@@ -673,6 +804,7 @@
     if (current) return say("notice", "/new bisa dipakai setelah jawaban ini selesai.");
     session = "";
     localStorage.removeItem("session");
+    clearQueue();
     setMode("auto");
     restore();
     q.focus();
@@ -694,6 +826,7 @@
           if (current) return say("notice", "/resume bisa dipakai setelah jawaban ini selesai.");
           session = s.id;
           localStorage.setItem("session", session);
+          clearQueue();
           restore();
         };
         const remove = el("button", { type: "button", className: "danger", textContent: "Hapus" });
@@ -730,6 +863,8 @@
     else if (found.name === "model") chooseModel();
     else if (found.name === "agents" || found.name === "skills") catalog(found.name);
     else if (found.name === "copy") copyLast();
+    else if (found.name === "limit") limits(args.trim());
+    else if (found.name === "changelog") changelog();
     else if (found.name === "export") {
       const format = args.trim().toLowerCase();
       if (format === "pdf" || format === "md") exportAs(format);
@@ -756,8 +891,9 @@
     else q.removeAttribute("aria-activedescendant");
     return shown;
   }
-  q.addEventListener("input", () => { menuAt = 0; updateMenu(); });
+  q.addEventListener("input", () => { menuAt = 0; back = 0; updateMenu(); });
   q.addEventListener("keydown", (e) => {
+    if (e.ctrlKey && e.key.toLowerCase() === "r") { e.preventDefault(); return openSearch(); }
     const shown = menu.hidden ? [] : updateMenu();
     if (shown.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
@@ -773,6 +909,24 @@
       return;
     }
     if (e.key === "Escape") { menu.hidden = true; return; }
+    // Up on an empty input takes the last waiting question back to edit; else Up and Down go through earlier
+    // questions from the first and last row.
+    const caret = q.selectionStart === q.selectionEnd ? q.selectionStart : -1;
+    if (e.key === "ArrowUp" && q.value === "" && queue.length) {
+      e.preventDefault();
+      const last = queue.pop();
+      saveQueue();
+      q.value = last.question;
+      return;
+    }
+    if (e.key === "ArrowUp" && caret >= 0 && !q.value.slice(0, caret).includes("\n") && back < asked.length) {
+      e.preventDefault();
+      return browseTo(back + 1);
+    }
+    if (e.key === "ArrowDown" && caret >= 0 && !q.value.slice(caret).includes("\n") && back > 0) {
+      e.preventDefault();
+      return browseTo(back - 1);
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       if (shown.length && q.value !== `/${shown[menuAt].name}`) q.value = `/${shown[menuAt].name}`;
@@ -783,13 +937,21 @@
   $("form").onsubmit = (e) => {
     e.preventDefault();
     const input = q.value.trim();
-    if (!input) return;
+    // Enter on an empty input sends a paused queue on.
+    if (!input) {
+      if (!current && paused && queue.length) { paused = false; sendNext(); }
+      return;
+    }
     q.value = "";
+    back = 0;
     menu.hidden = true;
     if (command(input)) return;
-    if (current) return;
-    if (log.children.length === 1 && log.firstChild.className === "info") log.replaceChildren();
-    ask(input, mode);
+    // While a question runs (or the queue waits), the question joins the queue.
+    if (current || queue.length) {
+      queue.push({ question: input, mode });
+      return saveQueue();
+    }
+    ask(input, mode, false, true);
   };
   modeButton.onclick = () => setMode(mode === "auto" ? "plan" : "auto");
   stopButton.onclick = () => { if (current) api(`/api/runs/${current.id}/stop`, {}).catch((err) => say("error", err.message)); };
@@ -815,6 +977,8 @@
     $("signin").hidden = true;
     $("app").hidden = false;
     q.focus();
+    saveQueue();
+    api("/api/history").then(({ entries }) => { asked = entries; }, () => {});
     await restore();
   }
   fetch("/api/me").then((res) => (res.ok ? open() : showSignIn()), showSignIn);
