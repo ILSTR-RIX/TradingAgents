@@ -56,6 +56,17 @@ const CAP_WORDS: Record<string, string> = {
 
 const KEY_PURPOSE = "AI dan data";
 
+/** The built-in agents' descriptions as /agents shows them; the main agent reads the English ones. */
+const AGENT_DESCRIPTIONS: Record<string, string> = {
+  equity:
+    "Bisnis dan kinerja sebuah perusahaan: laporan keuangan dan filing, estimasi analis, multiple valuasi dan perusahaan pembanding, kepemilikan dan aksi korporasi, serta berita dan peristiwa perusahaan.",
+  macro:
+    "Ekonomi dan pasar secara keseluruhan: pertumbuhan, tenaga kerja, inflasi, bank sentral dan suku bunga, kurva imbal hasil (yield curve), kredit dan volatilitas, sektor dan pergerakan lintas aset, peluang yang diperhitungkan pasar untuk suatu peristiwa, serta berita makro dan pasar.",
+  quant:
+    "Bagaimana instrumen diperdagangkan, dalam angka: return di beberapa rentang waktu, volatilitas dan drawdown, korelasi dan beta, indikator teknikal, screening sektor, serta sentimen dan posisi pasar di sekitar suatu saham bila datanya ada.",
+  risk: "Apa yang bisa membuat suatu posisi merugi: drawdown dan risiko ekor (tail risk), volatilitas dan beta dalam konteksnya, kekuatan neraca, dan peristiwa ke depan, beserta tanda awal yang menunjukkan masing-masing.",
+};
+
 /** How a stored key is named when asked for: its provider's name, or the model server's. */
 function keyLabel(name: string): string {
   const names: Record<string, string> = {
@@ -455,6 +466,7 @@ dari Yahoo dan peluang kejadian dari Polymarket; sisanya tidak tersedia.
     "app.catalogBuiltIn": () => "Bawaan",
     "app.catalogBuiltInAside": () => "bawaan",
     "app.catalogUser": () => "Milik Anda",
+    "app.catalogAgentDescription": ({ name, description }) => AGENT_DESCRIPTIONS[name] ?? description,
     "app.catalogUnavailable": () => "tidak tersedia di session ini",
     "app.catalogNone": ({ kind, name }) =>
       `Tidak ada ${kind} bernama ${name}: /${kind}s menampilkan daftarnya.`,

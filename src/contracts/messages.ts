@@ -468,6 +468,8 @@ event odds from Polymarket; the rest is not available.
   "app.catalogBuiltIn": () => "Built-in",
   "app.catalogBuiltInAside": () => "built-in",
   "app.catalogUser": () => "Yours",
+  // A built-in agent's description as /agents shows it. The main agent reads the agent file's own, in English.
+  "app.catalogAgentDescription": ({ description }: { name: string; description: string }) => description,
   "app.catalogUnavailable": () => "not available in this session",
   "app.catalogNone": ({ kind, name }: { kind: "agent" | "skill"; name: string }) =>
     `No ${kind} named ${name}: /${kind}s lists them.`,

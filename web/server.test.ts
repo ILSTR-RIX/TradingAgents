@@ -232,6 +232,25 @@ describe("signed in", () => {
   });
 });
 
+describe("in Indonesian", () => {
+  test("describes each built-in agent in Indonesian", async () => {
+    const server = await start(home, { TRADINGAGENTS_LANG: "id" });
+    try {
+      const cookie = (await signIn(server)).cookie ?? "";
+      const { items } = (await (await call(server, cookie, "/api/agents")).json()) as {
+        items: { name: string; description: string; builtIn: boolean }[];
+      };
+      const builtIn = items.filter((item) => item.builtIn);
+      expect(builtIn.map((item) => item.name).sort()).toEqual(["equity", "macro", "quant", "risk"]);
+      // Each is the translation, not the agent file's English, which the main agent still reads.
+      for (const item of builtIn) expect(item.description).toMatch(/ dan /);
+      expect(builtIn.find((item) => item.name === "equity")?.description).toStartWith("Bisnis dan kinerja");
+    } finally {
+      await server.stop();
+    }
+  });
+});
+
 describe("across a restart", () => {
   test("keeps sign-ins and limits, and a new password signs everyone out", async () => {
     let server = await start(home);
