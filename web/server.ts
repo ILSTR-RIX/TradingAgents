@@ -13,6 +13,8 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
+import logo from "../assets/tauric-logo.svg" with { type: "text" };
+import logoDark from "../assets/tauric-logo-dark.svg" with { type: "text" };
 import { CHANGELOG } from "../src/cli/changelog.generated.js";
 import { type Mode, VERSION } from "../src/contracts/index.js";
 import { SESSION_ID } from "../src/engine/engine.js";
@@ -45,6 +47,28 @@ import {
 } from "./host.js";
 import page from "./index.html" with { type: "text" };
 import { savedTurns } from "./view.js";
+
+/**
+ * The page's images, served to anyone (the sign-in shows them): Tauric Research's wordmark in its light and
+ * dark files, and its dot mark (the wordmark's first 112 units, without the name) as the tab's icon, whose
+ * rings take the dark file's colour when the browser is dark.
+ */
+const IMAGES: Record<string, string> = {
+  "/logo.svg": logo,
+  "/logo-dark.svg": logoDark,
+  "/favicon.svg": logo
+    .replace(/<path [^>]*\/>\s*/, "")
+    .replace('width="993" height="115" viewBox="0 0 993 115"', 'viewBox="0 0 112.4 112.4"')
+    .replace(
+      /(<svg[^>]*>)/,
+      "$1<style>@media (prefers-color-scheme: dark) { rect[stroke] { stroke: #4B4F58 } }</style>",
+    ),
+};
+const IMAGE_HEADERS = {
+  "content-type": "image/svg+xml",
+  "cache-control": "public, max-age=86400",
+  "x-content-type-options": "nosniff",
+};
 
 const PORT = Number(process.env.PORT ?? 3000);
 const USER = process.env.WEB_USER ?? "admin";
@@ -322,6 +346,11 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   if (req.method === "GET" && path === "/") {
     res.writeHead(200, PAGE_HEADERS);
     return res.end(page);
+  }
+  const image = req.method === "GET" ? IMAGES[path] : undefined;
+  if (image) {
+    res.writeHead(200, IMAGE_HEADERS);
+    return res.end(image);
   }
   if (req.method === "POST" && !sameOriginJson(req))
     return json(res, 403, { error: "Permintaan harus berupa JSON dari situs ini." });

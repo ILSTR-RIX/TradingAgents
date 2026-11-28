@@ -4,7 +4,9 @@ node_modules
 dist
 dist-bin
 coverage
-assets
+assets/*
+!assets/tauric-logo.svg
+!assets/tauric-logo-dark.svg
 docs
 *.log
 .env

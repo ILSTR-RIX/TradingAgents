@@ -5,6 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TradingAgents</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
   :root { color-scheme: light dark; --fg: #1b1f24; --muted: #57606a; --line: #d0d7de; --accent: #0b7a55; --plan: #9a6700; --warn: #9a6700; --err: #cf222e; --bg: #fff; --soft: #f6f8fa; }
   @media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --muted: #9da7b3; --line: #30363d; --accent: #3fb984; --plan: #d29922; --warn: #d29922; --err: #f85149; --bg: #0d1117; --soft: #161b22; } }
@@ -14,7 +15,9 @@
   main { max-width: 880px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; min-height: 100vh; }
   header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
   header nav { display: flex; gap: 8px; flex-wrap: wrap; }
-  h1 { font-size: 18px; margin: 0; }
+  h1 { font-size: 18px; margin: 0; display: flex; align-items: center; gap: 8px; }
+  h1 .mark { width: 22px; height: 22px; }
+  #signin .logo { display: block; width: 100%; max-width: 280px; height: auto; margin: 0 auto 8px; }
   code { font: 0.9em ui-monospace, SFMono-Regular, Consolas, monospace; }
   #session { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
   #log { flex: 1; padding: 16px 0; }
@@ -120,6 +123,10 @@
 </head>
 <body>
 <form id="signin" hidden>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="/logo-dark.svg">
+    <img src="/logo.svg" alt="Tauric Research" class="logo">
+  </picture>
   <h1>TradingAgents</h1>
   <label>User <input type="text" name="user" autocomplete="username" required></label>
   <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
@@ -129,7 +136,7 @@
 <main id="app" hidden>
   <header>
     <div>
-      <h1>TradingAgents</h1>
+      <h1><img src="/favicon.svg" alt="" class="mark">TradingAgents</h1>
       <div id="session" aria-live="polite">Session baru</div>
       <div id="model-now"></div>
     </div>

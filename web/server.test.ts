@@ -120,6 +120,19 @@ describe("signed out", () => {
     expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
   });
 
+  test("serves the logo and the tab's icon to anyone", async () => {
+    for (const path of ["/logo.svg", "/logo-dark.svg", "/favicon.svg"]) {
+      const res = await fetch(`${server.url}${path}`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("image/svg+xml");
+    }
+    // The icon is the dot mark alone: square, without the name's outline.
+    const icon = await (await fetch(`${server.url}/favicon.svg`)).text();
+    expect(icon).toContain('viewBox="0 0 112.4 112.4"');
+    expect(icon).toContain("<rect");
+    expect(icon).not.toContain("<path");
+  });
+
   test("answers nothing else before signing in", async () => {
     for (const path of ["/api/me", "/api/sessions", "/api/history", "/api/limits", "/api/status"])
       expect((await fetch(`${server.url}${path}`)).status).toBe(401);
