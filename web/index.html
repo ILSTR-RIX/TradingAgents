@@ -1,46 +1,80 @@
 <!doctype html>
-<html lang="en">
+<html lang="id">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TradingAgents</title>
 <style>
-  :root { color-scheme: light dark; --fg: #1b1f24; --muted: #57606a; --line: #d0d7de; --accent: #0b7a55; --warn: #9a6700; --err: #cf222e; --bg: #fff; }
-  @media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --muted: #9da7b3; --line: #30363d; --accent: #3fb984; --warn: #d29922; --err: #f85149; --bg: #0d1117; } }
+  :root { color-scheme: light dark; --fg: #1b1f24; --muted: #57606a; --line: #d0d7de; --accent: #0b7a55; --plan: #9a6700; --warn: #9a6700; --err: #cf222e; --bg: #fff; --soft: #f6f8fa; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --muted: #9da7b3; --line: #30363d; --accent: #3fb984; --plan: #d29922; --warn: #d29922; --err: #f85149; --bg: #0d1117; --soft: #161b22; } }
   * { box-sizing: border-box; }
+  html { scroll-padding-bottom: 150px; }
   body { margin: 0; font: 16px/1.55 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
-  main { max-width: 860px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; min-height: 100vh; }
-  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-  header nav { display: flex; gap: 8px; }
+  main { max-width: 880px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; min-height: 100vh; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  header nav { display: flex; gap: 8px; flex-wrap: wrap; }
   h1 { font-size: 18px; margin: 0; }
+  code { font: 0.9em ui-monospace, SFMono-Regular, Consolas, monospace; }
   #session { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
   #log { flex: 1; padding: 16px 0; }
   .question { font-weight: 600; margin: 24px 0 8px; white-space: pre-wrap; }
+  .badge { display: inline-block; font-size: 12px; padding: 0 6px; border: 1px solid currentColor; border-radius: 10px; margin-right: 6px; vertical-align: 1px; }
+  .badge.plan { color: var(--plan); }
+  .badge.auto { color: var(--accent); }
+  .question .badge { font-weight: 500; }
   .activity { color: var(--muted); font-size: 14px; margin: 2px 0; }
+  .activity code { color: var(--fg); }
   .notice { color: var(--warn); font-size: 14px; }
   .error { color: var(--err); }
+  .info { color: var(--muted); font-size: 14px; }
   .answer { overflow-x: auto; }
   .answer table { border-collapse: collapse; margin: 8px 0; }
   .answer th, .answer td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
   .sources { font-size: 14px; color: var(--muted); }
   .draft { white-space: pre-wrap; color: var(--muted); }
-  .asked { border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin: 8px 0; }
-  .asked fieldset { border: 0; padding: 0; margin: 0 0 12px; }
-  .asked legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
-  .asked label { display: flex; gap: 8px; align-items: flex-start; min-height: 44px; padding: 6px 0; }
-  .asked .note { color: var(--muted); font-size: 14px; }
-  form.composer { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0; border-top: 1px solid var(--line); display: flex; gap: 8px; }
+  .steps { list-style: none; padding: 8px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; }
+  .steps li::before { display: inline-block; width: 1.5em; }
+  .steps li[data-status="pending"]::before { content: "○"; }
+  .steps li[data-status="active"]::before { content: "◐"; color: var(--plan); }
+  .steps li[data-status="done"]::before { content: "●"; color: var(--accent); }
+  .steps li[data-status="skipped"] { color: var(--muted); text-decoration: line-through; }
+  .steps li[data-status="skipped"]::before { content: "–"; }
+  .card { border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin: 8px 0; background: var(--soft); }
+  .card fieldset { border: 0; padding: 0; margin: 0 0 12px; }
+  .card legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+  .card label { display: flex; gap: 8px; align-items: flex-start; min-height: 44px; padding: 6px 0; }
+  .card .note { color: var(--muted); font-size: 14px; }
+  .card .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .help dt { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; margin-top: 8px; }
+  .help dd { margin: 0 0 0 16px; color: var(--muted); }
+  form.composer { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0; border-top: 1px solid var(--line); }
+  .composer .row { display: flex; gap: 8px; align-items: stretch; }
+  #menu { list-style: none; margin: 0 0 8px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); }
+  #menu .option { padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+  #menu .option[aria-selected="true"] { background: var(--bg); outline: 1px solid var(--accent); }
+  #menu .note { color: var(--muted); font-size: 14px; margin-left: 8px; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
   .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   textarea, input[type="text"], input[type="password"] { font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); min-height: 44px; }
   textarea { flex: 1; min-height: 48px; resize: vertical; }
-  .asked input[type="text"] { flex: 1; }
+  .card input[type="text"] { flex: 1; min-width: 200px; }
   button { min-height: 44px; min-width: 44px; padding: 0 16px; font: inherit; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button:focus-visible, textarea:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.danger { color: var(--err); }
+  #mode[aria-pressed="true"] { border-color: var(--plan); color: var(--plan); }
+  #mode[aria-pressed="false"] { border-color: var(--accent); color: var(--accent); }
+  button:focus-visible, textarea:focus-visible, input:focus-visible, a:focus-visible, li:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button:disabled { opacity: .6; cursor: default; }
-  #signin { max-width: 360px; margin: 15vh auto 0; display: flex; flex-direction: column; gap: 12px; }
+  dialog { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); width: min(720px, 94vw); padding: 16px; }
+  dialog::backdrop { background: rgb(0 0 0 / 50%); }
+  dialog h2 { font-size: 16px; margin: 0 0 12px; }
+  #sessions-list { list-style: none; padding: 0; margin: 0; max-height: 60vh; overflow: auto; }
+  #sessions-list li { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  #sessions-list .open { flex: 1; text-align: left; border: 0; background: none; padding: 4px; min-height: 44px; }
+  #sessions-list .meta { display: block; color: var(--muted); font-size: 13px; }
+  #signin { max-width: 360px; margin: 15vh auto 0; display: flex; flex-direction: column; gap: 12px; padding: 0 16px; }
   #signin label { display: flex; flex-direction: column; gap: 4px; }
-  #signin[hidden], main[hidden] { display: none; }
+  #signin[hidden], main[hidden], #menu[hidden], #stop[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -49,133 +83,180 @@
   <label>User <input type="text" name="user" autocomplete="username" required></label>
   <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
   <p class="error" id="signin-error" role="alert"></p>
-  <button type="submit" class="primary">Sign in</button>
+  <button type="submit" class="primary">Masuk</button>
 </form>
 <main id="app" hidden>
   <header>
     <div>
       <h1>TradingAgents</h1>
-      <div id="session" aria-live="polite">New session</div>
+      <div id="session" aria-live="polite">Session baru</div>
     </div>
-    <nav>
-      <button type="button" id="new">New session</button>
-      <button type="button" id="logout">Sign out</button>
+    <nav aria-label="Menu">
+      <button type="button" id="sessions-button" title="/resume">Daftar session</button>
+      <button type="button" id="new" title="/new">Session baru</button>
+      <button type="button" id="export-button" title="/export">Ekspor</button>
+      <button type="button" id="logout">Keluar</button>
     </nav>
   </header>
   <div id="log" aria-live="polite"></div>
   <form class="composer" id="form">
-    <label class="visually-hidden" for="q">Question</label>
-    <textarea id="q" name="q" placeholder="e.g. Compare AAPL and MSFT over the last year" required></textarea>
-    <button type="submit" class="primary" id="send">Ask</button>
-    <button type="button" id="stop" hidden>Stop</button>
+    <div id="menu" role="listbox" aria-label="Slash command" hidden></div>
+    <div class="row">
+      <button type="button" id="mode" aria-pressed="false" title="Ganti mode (auto atau plan)">auto</button>
+      <label class="visually-hidden" for="q">Pertanyaan atau slash command</label>
+      <textarea id="q" name="q" placeholder="Tanya sesuatu, misalnya: Bandingkan AAPL dan MSFT setahun terakhir. Ketik / untuk perintah." required aria-describedby="hint" aria-controls="menu"></textarea>
+      <button type="submit" class="primary" id="send">Kirim</button>
+      <button type="button" id="stop" hidden>Stop</button>
+    </div>
+    <div class="hint" id="hint">Mode <b>auto</b>: agent langsung meneliti. Mode <b>plan</b>: agent menyusun rencana riset dulu untuk Anda setujui. Enter mengirim, Shift+Enter baris baru.</div>
   </form>
 </main>
+<dialog id="sessions-dialog" aria-labelledby="sessions-title">
+  <h2 id="sessions-title">Daftar session <code>/resume</code></h2>
+  <ul id="sessions-list"></ul>
+  <form method="dialog" class="row" style="margin-top:12px"><button type="submit">Tutup</button></form>
+</dialog>
 <script>
   const $ = (id) => document.getElementById(id);
-  const log = $("log"), q = $("q"), send = $("send"), stopButton = $("stop"), sessionLabel = $("session");
-  /** The session this browser is in, and the question it is waiting on, if any: kept across reloads. */
+  const log = $("log"), q = $("q"), send = $("send"), stopButton = $("stop"), modeButton = $("mode");
+  const menu = $("menu"), sessionLabel = $("session");
+  const STATUS = { capped: "berhenti di batas", cancelled: "dihentikan", failed: "gagal", interrupted: "server berhenti saat pertanyaan berjalan" };
+  const COMMANDS = [
+    { name: "help", args: "", about: "daftar perintah dan cara pakai" },
+    { name: "new", args: "", about: "mulai session baru" },
+    { name: "resume", args: "", about: "buka session lain dari daftar session" },
+    { name: "export", args: "[pdf|md]", about: "unduh jawaban terakhir sebagai laporan PDF, atau seluruh session sebagai Markdown" },
+    { name: "copy", args: "", about: "salin jawaban terakhir ke clipboard" },
+  ];
+
+  /** The session this browser is in, its mode, and the question it is following, if any: kept across reloads. */
   let session = localStorage.getItem("session") || "";
-  let current; // { id, from, draft, done }
+  let mode = "auto";
+  let current; // { id, from, draft, steps, done }
 
   const api = async (path, body) => {
     const res = await fetch(path, body === undefined ? {} : {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
     });
-    if (res.status === 401 && path !== "/api/login") { showSignIn(); throw new Error("Signed out."); }
+    if (res.status === 401 && path !== "/api/login") { showSignIn(); throw new Error("Sesi login berakhir; silakan masuk lagi."); }
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    if (!res.ok) throw new Error(data.error || `Permintaan gagal (${res.status})`);
     return data;
   };
-  const add = (cls, text, before) => {
-    const el = document.createElement("div");
-    el.className = cls;
-    el.textContent = text;
-    before ? log.insertBefore(el, before) : log.append(el);
-    el.scrollIntoView({ block: "end" });
-    return el;
+  const el = (tag, props = {}, ...children) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children.filter((c) => c !== undefined && c !== null));
+    return node;
   };
-  const answer = (html) => {
-    const el = add("answer", "");
-    el.innerHTML = html;
-    return el;
+  const add = (node, before) => {
+    before?.isConnected ? log.insertBefore(node, before) : log.append(node);
+    node.scrollIntoView({ block: "end" });
+    return node;
   };
-  const showSession = () => { sessionLabel.textContent = session ? `Session ${session}` : "New session"; };
+  const say = (cls, text, before) => add(el("div", { className: cls, textContent: text }), before);
+  const answerNode = (html) => { const node = el("div", { className: "answer" }); node.innerHTML = html; return add(node); };
+  const badge = (m) => el("span", { className: `badge ${m}`, textContent: m });
+  const questionNode = (text, m, ranPlan, before) => add(el("div", { className: "question" }, badge(m), ranPlan ? "▶ Jalankan rencana" : text), before);
+
+  function setMode(next) {
+    mode = next;
+    modeButton.textContent = mode;
+    modeButton.setAttribute("aria-pressed", String(mode === "plan"));
+  }
+  const showSession = () => { sessionLabel.textContent = session ? `Session ${session}` : "Session baru"; };
   const busy = (on) => { send.disabled = on; q.disabled = on; stopButton.hidden = !on; if (!on) q.focus(); };
   const showSignIn = () => { $("app").hidden = true; $("signin").hidden = false; $("signin").user.focus(); };
+  const removeOffers = () => { for (const node of log.querySelectorAll(".offer")) node.remove(); };
 
   /** The agent's questions as a form; the reply, one `header: answer` line each, is the next question. */
   function askForm(questions, live) {
-    const form = document.createElement("form");
-    form.className = "asked";
+    const form = el("form", { className: live ? "card offer-questions" : "card" });
     questions.forEach((item, i) => {
-      const set = document.createElement("fieldset");
-      const legend = document.createElement("legend");
-      legend.textContent = `${item.header}: ${item.question}`;
-      set.append(legend);
-      const choices = [...item.options.map((o) => [o.label, o.note]), [null]];
-      choices.forEach(([label, note], j) => {
-        const row = document.createElement("label");
-        const radio = Object.assign(document.createElement("input"), { type: "radio", name: `q${i}`, value: label ?? "", required: true, checked: live && j === 0 });
-        row.append(radio);
+      const set = el("fieldset", {}, el("legend", { textContent: `${item.header}: ${item.question}` }));
+      [...item.options.map((o) => [o.label, o.note]), [null]].forEach(([label, note], j) => {
+        const radio = el("input", { type: "radio", name: `q${i}`, value: label ?? "", required: true, checked: live && j === 0 });
         if (label === null) {
-          const own = Object.assign(document.createElement("input"), { type: "text", placeholder: "Your own answer", name: `own${i}` });
-          own.setAttribute("aria-label", `${item.header}: your own answer`);
+          const own = el("input", { type: "text", placeholder: "Jawaban Anda sendiri", name: `own${i}` });
+          own.setAttribute("aria-label", `${item.header}: jawaban Anda sendiri`);
           own.addEventListener("input", () => { radio.checked = true; });
-          row.append(own);
+          set.append(el("label", {}, radio, own));
         } else {
-          const text = document.createElement("span");
-          text.textContent = label;
-          if (note) text.append(Object.assign(document.createElement("div"), { className: "note", textContent: note }));
-          row.append(text);
+          set.append(el("label", {}, radio, el("span", { textContent: label }, note ? el("div", { className: "note", textContent: note }) : undefined)));
         }
-        set.append(row);
       });
       form.append(set);
     });
-    const submit = Object.assign(document.createElement("button"), { type: "submit", className: "primary", textContent: "Reply" });
-    form.append(submit);
-    if (!live) form.querySelectorAll("input, button").forEach((el) => { el.disabled = true; });
+    form.append(el("button", { type: "submit", className: "primary", textContent: "Balas" }));
+    if (!live) form.querySelectorAll("input, button").forEach((node) => { node.disabled = true; });
     form.onsubmit = (e) => {
       e.preventDefault();
       const lines = questions.map((item, i) => {
         const picked = form.querySelector(`input[name="q${i}"]:checked`);
-        const words = picked?.value || form[`own${i}`].value.trim();
-        return `${item.header}: ${words}`;
+        return `${item.header}: ${picked?.value || form[`own${i}`].value.trim()}`;
       });
-      form.querySelectorAll("input, button").forEach((el) => { el.disabled = true; });
-      ask(lines.join("\n"));
+      form.querySelectorAll("input, button").forEach((node) => { node.disabled = true; });
+      ask(lines.join("\n"), mode);
     };
-    log.append(form);
-    form.scrollIntoView({ block: "end" });
+    return add(form);
+  }
+
+  /** A plan ready to run, offered as the terminal offers it: run it as it stands, or type a change. */
+  function offerPlan() {
+    removeOffers();
+    const change = el("input", { type: "text", name: "change", placeholder: "Ketik perubahan rencana" });
+    change.setAttribute("aria-label", "Perubahan rencana");
+    const run = el("button", { type: "button", className: "primary", textContent: "Run it" });
+    const form = el("form", { className: "card offer" },
+      el("div", { innerHTML: "<b>Jalankan rencana ini?</b> <span class='note'>Run it menjalankan rencana apa adanya dan beralih ke mode <b>auto</b>. Atau ketik perubahan untuk rencana yang direvisi (tetap mode <b>plan</b>).</span>" }),
+      el("div", { className: "row" }, run, change, el("button", { type: "submit", textContent: "Kirim perubahan" })),
+    );
+    run.onclick = () => { form.remove(); setMode("auto"); ask("", "auto", true); };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const text = change.value.trim();
+      if (!text) return change.focus();
+      form.remove();
+      ask(text, "plan");
+    };
+    add(form);
+    run.focus();
+  }
+
+  function stepsNode(steps) {
+    if (!current.steps) current.steps = add(el("ol", { className: "steps", ariaLabel: "Rencana riset" }), current.draft);
+    current.steps.replaceChildren(...steps.map((s) => el("li", { textContent: s.text, dataset: { status: s.status } })));
   }
 
   function handle(m) {
     const { draft } = current;
-    if (m.type === "question") add("question", m.text, draft);
+    if (m.type === "question") questionNode(m.text, m.mode, m.ranPlan, draft);
     else if (m.type === "session") { session = m.id; localStorage.setItem("session", session); showSession(); }
-    else if (m.type === "activity") add("activity", m.text, draft);
+    else if (m.type === "agent") say("activity", `${m.label} sedang meneliti…`, draft);
+    else if (m.type === "tool") add(el("div", { className: "activity" }, el("code", { textContent: m.name }), m.about ? ` ${m.about}` : "", m.label ? ` · ${m.label}` : ""), draft);
+    else if (m.type === "plan") stepsNode(m.steps);
     else if (m.type === "delta") draft.textContent += m.text;
-    else if (m.type === "notice") add("notice", m.text);
-    else if (m.type === "error") add("error", m.text);
+    else if (m.type === "notice") say("notice", m.text, draft);
+    else if (m.type === "error") say("error", m.text);
     else if (m.type === "questions") { draft.remove(); askForm(m.questions, true); }
     else if (m.type === "answer") { draft.className = "answer"; draft.innerHTML = m.html; }
+    else if (m.type === "planReady") current.planReady = true;
     else if (m.type === "done") {
       current.done = true;
-      if (m.status !== "completed") add("notice", `Ended: ${m.status}`);
+      if (STATUS[m.status]) say("notice", `Berakhir: ${STATUS[m.status]}`);
     }
   }
 
   /** Follow a run's messages, attaching again where it left off when the connection drops. */
   async function follow(id) {
-    current = { id, from: 0, draft: add("draft", ""), done: false };
+    current = { id, from: 0, draft: add(el("div", { className: "draft" })), done: false };
     localStorage.setItem("run", id);
     busy(true);
     for (let retry = 0; !current.done; ) {
       try {
         const res = await fetch(`/api/runs/${id}/events?from=${current.from}`);
         if (res.status === 401) { showSignIn(); return; }
-        if (res.status === 404) { add("notice", "That question is no longer kept here."); break; }
-        if (!res.ok) throw new Error(`Request failed (${res.status})`);
+        if (res.status === 404) { say("notice", "Pertanyaan itu sudah tidak disimpan di server."); break; }
+        if (!res.ok) throw new Error(`Permintaan gagal (${res.status})`);
         const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
         let buffer = "";
         for (;;) {
@@ -200,52 +281,230 @@
       if (!current.done) await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** retry++, 15000)));
     }
     if (current.draft.className === "draft" && !current.draft.textContent) current.draft.remove();
+    const ready = current.planReady;
     localStorage.removeItem("run");
     current = undefined;
     busy(false);
-    // Questions the agent just asked take the focus from the input: they are what to answer next.
-    log.querySelector("form.asked:last-child input:not(:disabled)")?.focus();
+    if (ready) offerPlan();
+    else log.querySelector("form.offer-questions:last-of-type input:not(:disabled)")?.focus();
   }
 
-  async function ask(question) {
+  /** Ask `question` in `askedMode`; `runPlan` runs the proposed plan as it stands instead. */
+  async function ask(question, askedMode, runPlan = false) {
+    removeOffers();
     try {
-      const { run } = await api("/api/ask", { question, session });
+      const { run } = await api("/api/ask", runPlan ? { runPlan, session } : { question, session, mode: askedMode });
       await follow(run);
     } catch (err) {
-      add("error", err.message);
+      say("error", err.message);
     }
   }
 
-  /** The session's saved turns, then the question still running in it, if one is. */
+  /** The session's saved turns, its mode, a plan waiting to run, then the question still running in it. */
   async function restore() {
     log.replaceChildren();
     showSession();
     if (!session) {
-      add("activity", "Ask a question about companies, markets or risk. Answers cite their sources.");
+      say("info", "Tanyakan apa saja tentang perusahaan, pasar, atau risiko. Setiap angka di jawaban diberi nomor sumbernya. Ketik /help untuk daftar perintah.");
       return;
     }
     let data;
     try {
       data = await api(`/api/sessions/${session}`);
     } catch (err) {
-      add("notice", `${err.message} Starting a new session.`);
+      say("notice", `${err.message} Memulai session baru.`);
       session = "";
       localStorage.removeItem("session");
       showSession();
       return;
     }
+    setMode(data.mode);
     data.turns.forEach((turn, i) => {
-      add("question", turn.question);
-      if (turn.html) answer(turn.html);
+      questionNode(turn.question, turn.mode, turn.ranPlan);
+      if (turn.html) answerNode(turn.html);
       if (turn.questions) askForm(turn.questions, i === data.turns.length - 1 && !data.running);
-      if (turn.error) add("error", turn.error);
-      if (turn.status === "cancelled") add("notice", "Ended: cancelled");
-      if (turn.status === "interrupted") add("notice", "Ended: the server stopped while it ran");
+      if (turn.error) say("error", turn.error);
+      if (STATUS[turn.status] && !turn.error) say("notice", `Berakhir: ${STATUS[turn.status]}`);
     });
     const run = data.running || localStorage.getItem("run");
     if (run) await follow(run);
+    else if (data.planReady) offerPlan();
   }
 
+  // --- slash commands, as the terminal names them ---------------------------------------------------------
+
+  function help() {
+    const list = el("dl", { className: "help" });
+    for (const c of COMMANDS) list.append(el("dt", { textContent: `/${c.name}${c.args ? ` ${c.args}` : ""}` }), el("dd", { textContent: c.about }));
+    list.append(
+      el("dt", { textContent: "auto / plan" }), el("dd", { textContent: "tombol di kiri kolom pertanyaan: auto langsung meneliti; plan menyusun rencana riset dulu, lalu Run it menjalankannya" }),
+      el("dt", { textContent: "Enter · Shift+Enter" }), el("dd", { textContent: "kirim · baris baru" }),
+      el("dt", { textContent: "Stop" }), el("dd", { textContent: "menghentikan pertanyaan yang sedang berjalan (seperti Esc di terminal)" }),
+    );
+    add(el("div", { className: "card" }, el("b", { textContent: "Perintah" }), list,
+      el("div", { className: "note", textContent: "Baris aktivitas menampilkan nama tool (misalnya price_history) beserta penjelasannya; nama tool, agent, dan skill tetap dalam istilah aslinya." })));
+  }
+
+  async function exportAs(format) {
+    if (!session) return say("notice", "Belum ada session untuk diekspor.");
+    try {
+      const res = await fetch(`/api/sessions/${session}/export?format=${format}`);
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Ekspor gagal (${res.status})`);
+      const url = URL.createObjectURL(await res.blob());
+      el("a", { href: url, download: `tradingagents-${session}.${format}` }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      say("info", format === "pdf" ? "Laporan PDF jawaban terakhir diunduh." : "Transkrip Markdown session diunduh.");
+    } catch (err) {
+      say("error", err.message);
+    }
+  }
+
+  function offerExport() {
+    removeOffers();
+    const pdf = el("button", { type: "button", className: "primary", textContent: "Laporan PDF" });
+    const md = el("button", { type: "button", textContent: "Transkrip Markdown" });
+    const card = add(el("div", { className: "card offer" }, el("div", { innerHTML: "<b>/export</b> <span class='note'>Apa yang diunduh?</span>" }), el("div", { className: "row" }, pdf, md)));
+    pdf.onclick = () => { card.remove(); exportAs("pdf"); };
+    md.onclick = () => { card.remove(); exportAs("md"); };
+    pdf.focus();
+  }
+
+  async function copyLast() {
+    const last = [...log.querySelectorAll(".answer")].at(-1);
+    if (!last) return say("notice", "Belum ada jawaban untuk disalin.");
+    try {
+      await navigator.clipboard.writeText(last.innerText);
+      say("info", "Jawaban terakhir disalin.");
+    } catch {
+      say("notice", "Browser tidak mengizinkan menyalin; pilih teksnya lalu salin manual.");
+    }
+  }
+
+  function newSession() {
+    if (current) return say("notice", "/new bisa dipakai setelah jawaban ini selesai.");
+    session = "";
+    localStorage.removeItem("session");
+    setMode("auto");
+    restore();
+    q.focus();
+  }
+
+  async function openSessions() {
+    const list = $("sessions-list");
+    list.replaceChildren(el("li", { textContent: "Memuat…" }));
+    $("sessions-dialog").showModal();
+    try {
+      const { sessions } = await api("/api/sessions");
+      if (!sessions.length) return list.replaceChildren(el("li", { textContent: "Belum ada session." }));
+      list.replaceChildren(...sessions.map((s) => {
+        const when = new Date(s.updated).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
+        const meta = `${when} · ${s.turns} pertanyaan${s.running ? " · sedang berjalan" : ""}${s.id === session ? " · session ini" : ""}`;
+        const openButton = el("button", { type: "button", className: "open" }, s.title || "(tanpa judul)", el("span", { className: "meta", textContent: meta }));
+        openButton.onclick = () => {
+          $("sessions-dialog").close();
+          if (current) return say("notice", "/resume bisa dipakai setelah jawaban ini selesai.");
+          session = s.id;
+          localStorage.setItem("session", session);
+          restore();
+        };
+        const remove = el("button", { type: "button", className: "danger", textContent: "Hapus" });
+        remove.setAttribute("aria-label", `Hapus session ${s.title}`);
+        remove.disabled = s.running;
+        remove.onclick = async () => {
+          if (!confirm(`Hapus session "${s.title}"? Tidak bisa dibatalkan.`)) return;
+          try {
+            await api(`/api/sessions/${s.id}/delete`, {});
+            if (s.id === session) { session = ""; localStorage.removeItem("session"); restore(); }
+            openSessions();
+          } catch (err) {
+            alert(err.message);
+          }
+        };
+        return el("li", {}, openButton, remove);
+      }));
+    } catch (err) {
+      list.replaceChildren(el("li", { className: "error", textContent: err.message }));
+    }
+  }
+
+  /** Run a slash command; false when the input is not one. */
+  function command(input) {
+    const match = /^\/(\S+)\s*([\s\S]*)$/.exec(input);
+    if (!match) return false;
+    const [, name, args] = match;
+    const found = COMMANDS.find((c) => c.name === name.toLowerCase());
+    if (!found) { say("notice", `/${name} bukan perintah; /help menampilkan daftar perintah.`); return true; }
+    if (found.name === "help") help();
+    else if (found.name === "new") newSession();
+    else if (found.name === "resume") openSessions();
+    else if (found.name === "copy") copyLast();
+    else if (found.name === "export") {
+      const format = args.trim().toLowerCase();
+      if (format === "pdf" || format === "md") exportAs(format);
+      else if (!format) offerExport();
+      else say("notice", "/export menerima pdf atau md, misalnya /export pdf.");
+    }
+    return true;
+  }
+
+  // The menu under the cursor while a command is typed: Up/Down to choose, Tab to complete.
+  let menuAt = 0;
+  function updateMenu() {
+    const typed = q.value;
+    const shown = /^\/\S*$/.test(typed) ? COMMANDS.filter((c) => `/${c.name}`.startsWith(typed.toLowerCase())) : [];
+    menu.hidden = !shown.length;
+    menuAt = Math.min(menuAt, Math.max(0, shown.length - 1));
+    menu.replaceChildren(...shown.map((c, i) => {
+      const item = el("div", { role: "option", className: "option", id: `cmd-${c.name}` }, el("code", { textContent: `/${c.name}${c.args ? ` ${c.args}` : ""}` }), el("span", { className: "note", textContent: c.about }));
+      item.setAttribute("aria-selected", String(i === menuAt));
+      item.onmousedown = (e) => { e.preventDefault(); q.value = `/${c.name}${c.args ? " " : ""}`; updateMenu(); q.focus(); };
+      return item;
+    }));
+    if (shown.length) q.setAttribute("aria-activedescendant", `cmd-${shown[menuAt].name}`);
+    else q.removeAttribute("aria-activedescendant");
+    return shown;
+  }
+  q.addEventListener("input", () => { menuAt = 0; updateMenu(); });
+  q.addEventListener("keydown", (e) => {
+    const shown = menu.hidden ? [] : updateMenu();
+    if (shown.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      menuAt = (menuAt + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length;
+      updateMenu();
+      return;
+    }
+    if (shown.length && e.key === "Tab" && !e.shiftKey) {
+      e.preventDefault();
+      const c = shown[menuAt];
+      q.value = `/${c.name}${c.args ? " " : ""}`;
+      updateMenu();
+      return;
+    }
+    if (e.key === "Escape") { menu.hidden = true; return; }
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (shown.length && q.value !== `/${shown[menuAt].name}`) q.value = `/${shown[menuAt].name}`;
+      $("form").requestSubmit();
+    }
+  });
+
+  $("form").onsubmit = (e) => {
+    e.preventDefault();
+    const input = q.value.trim();
+    if (!input) return;
+    q.value = "";
+    menu.hidden = true;
+    if (command(input)) return;
+    if (current) return;
+    if (log.children.length === 1 && log.firstChild.className === "info") log.replaceChildren();
+    ask(input, mode);
+  };
+  modeButton.onclick = () => setMode(mode === "auto" ? "plan" : "auto");
+  stopButton.onclick = () => { if (current) api(`/api/runs/${current.id}/stop`, {}).catch((err) => say("error", err.message)); };
+  $("sessions-button").onclick = openSessions;
+  $("new").onclick = newSession;
+  $("export-button").onclick = offerExport;
+  $("logout").onclick = async () => { await api("/api/logout", {}).catch(() => {}); showSignIn(); };
   $("signin").onsubmit = async (e) => {
     e.preventDefault();
     const form = e.target;
@@ -257,24 +516,6 @@
     } catch (err) {
       $("signin-error").textContent = err.message;
     }
-  };
-  $("logout").onclick = async () => { await api("/api/logout", {}).catch(() => {}); showSignIn(); };
-  $("new").onclick = () => {
-    if (current) return;
-    session = "";
-    localStorage.removeItem("session");
-    restore();
-    q.focus();
-  };
-  stopButton.onclick = () => { if (current) api(`/api/runs/${current.id}/stop`, {}).catch((err) => add("error", err.message)); };
-  q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } });
-  $("form").onsubmit = (e) => {
-    e.preventDefault();
-    const question = q.value.trim();
-    if (!question || current) return;
-    q.value = "";
-    if (log.children.length === 1 && log.firstChild.className === "activity") log.replaceChildren();
-    ask(question);
   };
 
   async function open() {

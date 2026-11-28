@@ -57,8 +57,6 @@ Sources:
 
 `tradingagents -p "question"` answers one question and prints the answer; warnings and the time and tokens it took go to standard error. With `--json`, every event is printed as a JSON line instead, for programs and other agents.
 
-A headless run has no one to answer the agent's questions, so the agent assumes what it would have asked. With `--json --ask`, the program reading the events answers them: the agent may end its turn with a `question.asked` event, and the reply, one `header: answer` line per question, is the next question in that session (`--resume <id>`).
-
 | Exit code | Meaning                                                               |
 | --------- | --------------------------------------------------------------------- |
 | 0         | answered                                                              |

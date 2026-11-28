@@ -41,7 +41,6 @@ const catalog = {
     `--${flag} does not apply to ${command}.`,
   "cli.unexpectedArgument": ({ argument }: { argument: string }) => `Unexpected argument: ${argument}`,
   "cli.jsonNeedsPrompt": () => "--json needs -p.",
-  "cli.askNeedsJson": () => "--ask needs --json: the program reading the events answers the questions.",
   "cli.resumeOrContinue": () => "Give --resume or --continue, not both.",
   "cli.warning": ({ problem }: { problem: string }) => `warning: ${problem}`,
   "cli.needsTerminal": ({ app }: { app: string }) =>
@@ -891,7 +890,6 @@ function usage(app: string): string {
     ["", "start a session in this terminal"],
     ['-p "question"', "answer one question and print the answer"],
     ['-p "question" --json', "print every event as a JSON line instead"],
-    ['-p "question" --json --ask', "let the agent ask questions back (question.asked); reply with --resume"],
     ["--continue", "continue the latest session (with -p too)"],
     ["--resume <id>", "continue a session, here or in your Tauric account (with -p too)"],
     ["--limit key=value", "set a limit for this run, such as question.time=20m (repeatable)"],

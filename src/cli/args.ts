@@ -23,7 +23,6 @@ export function parse(argv: string[]) {
       prompt: { type: "string", short: "p" },
       limit: { type: "string", multiple: true },
       json: { type: "boolean" },
-      ask: { type: "boolean" },
       yes: { type: "boolean" },
       continue: { type: "boolean", short: "c" },
       resume: { type: "string" },
@@ -45,7 +44,7 @@ const ARGUMENTS: Record<string, number> = {
   update: 0,
 };
 /** Flags only a question (a session or -p) reads. */
-const RUN_FLAGS = ["prompt", "limit", "json", "ask", "continue", "resume", "model", "reasoning"] as const;
+const RUN_FLAGS = ["prompt", "limit", "json", "continue", "resume", "model", "reasoning"] as const;
 
 /**
  * What is wrong with `command`, its arguments `rest` and the flags given, if anything: a flag or an
@@ -68,7 +67,6 @@ export function misuseOf(
   if (values.yes && command !== "sessions")
     return message("cli.flagNotFor", { flag: "yes", command: command ?? "a question" });
   if (values.json && values.prompt === undefined) return message("cli.jsonNeedsPrompt");
-  if (values.ask && !values.json) return message("cli.askNeedsJson");
   if (values.resume !== undefined && values.continue) return message("cli.resumeOrContinue");
   if (command !== undefined) return message("cli.unknownCommand", { command });
   if (values.prompt !== undefined && !values.prompt.trim()) return message("cli.emptyQuestion");
