@@ -138,6 +138,17 @@ To report an issue or open a pull request, see [CONTRIBUTING.md](CONTRIBUTING.md
 }
 ```
 
+## About this fork
+
+This repository is a modified version of [TradingAgents](https://github.com/TauricResearch/TradingAgents) by Tauric Research, maintained by ILSTR-RIX. It is not made, endorsed or supported by Tauric Research. Changes:
+
+- A web front end in Indonesian that runs the engine in-process, behind a sign-in (`web/`, `npm run compile:web`, `npm run test:web`), and a Docker deployment of it (`Dockerfile`, `docker-compose.yml`, `.dockerignore`, `deploy/backup.sh`).
+- Indonesian for the terminal and the engine with `TRADINGAGENTS_LANG=id` (`src/contracts/messages-id.ts`); command summaries, key help and source lines moved into the message catalog for it (`src/contracts/messages.ts`, `src/cli/commands.ts`, `src/contracts/citations.ts`).
+- The context window read from `context_length` as well, as OmniRoute and other gateways list it (`src/models/openai-compatible.ts`, `docs/models.md`).
+- Scripts and line endings: `package.json` (`compile:web`, `test:web`, web typecheck), `.gitattributes`, `docs/configuration.md`, and this section.
+
+Modified files say so in their header. Files added by this fork are Copyright 2026 ILSTR-RIX, under the same license.
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).

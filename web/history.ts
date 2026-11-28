@@ -1,4 +1,4 @@
-// Copyright 2026 Tauric Research
+// Copyright 2026 ILSTR-RIX
 // SPDX-License-Identifier: Apache-2.0
 /**
  * A session as saved in its file: its events (view.ts shows its turns from them), whether its last turn left

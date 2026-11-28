@@ -1,4 +1,4 @@
-// Copyright 2026 Tauric Research
+// Copyright 2026 ILSTR-RIX
 // SPDX-License-Identifier: Apache-2.0
 /**
  * One turn's engine events as the page shows them: the question, the main agent's thinking, each tool call

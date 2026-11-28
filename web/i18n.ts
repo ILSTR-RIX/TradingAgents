@@ -1,4 +1,4 @@
-// Copyright 2026 Tauric Research
+// Copyright 2026 ILSTR-RIX
 // SPDX-License-Identifier: Apache-2.0
 /**
  * What the web page says, in Indonesian. Terms the terminal and the docs use (tool names, agent names,

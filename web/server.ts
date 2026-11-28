@@ -1,4 +1,4 @@
-// Copyright 2026 Tauric Research
+// Copyright 2026 ILSTR-RIX
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The web front end: TradingAgents' engine run in this process (host.ts), behind a sign-in, with a page in

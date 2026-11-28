@@ -1,3 +1,4 @@
+<!-- Modified 2026 by ILSTR-RIX: context window from `context_length`; OmniRoute as an OpenAI-compatible server -->
 # Models
 
 TradingAgents runs on the model you choose: Tauric's, a ChatGPT plan, a hosted API with your key, or any server with an OpenAI-style API.

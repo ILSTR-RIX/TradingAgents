@@ -1,4 +1,5 @@
 // Copyright 2026 Tauric Research
+// Modified 2026 by ILSTR-RIX: Indonesian catalog (messages-id.ts, chosen with TRADINGAGENTS_LANG); command, key and source strings moved here
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Every fixed string a person reads from the application, by key: command output and errors, notices,

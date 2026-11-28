@@ -1,4 +1,4 @@
-// Copyright 2026 Tauric Research
+// Copyright 2026 ILSTR-RIX
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The engine, run in this process as the terminal runs it: one Session per conversation, on the model the

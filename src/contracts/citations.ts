@@ -1,4 +1,5 @@
 // Copyright 2026 Tauric Research
+// Modified 2026 by ILSTR-RIX: source lines read from the message catalog, so they can be translated
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Citations in an answer: the model writes recorded results' ids in brackets after a claim ([e7], or

@@ -1,3 +1,4 @@
+<!-- Modified 2026 by ILSTR-RIX: TRADINGAGENTS_LANG added -->
 # Configuration
 
 Settings and data live in `~/.tauric/tradingagents/`, the configuration directory:

@@ -1,4 +1,5 @@
 // Copyright 2026 Tauric Research
+// Modified 2026 by ILSTR-RIX: command summaries and key help read from the message catalog, so they can be translated
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The slash commands: one registry that the command menu, `/help` and the input all read. A command acts

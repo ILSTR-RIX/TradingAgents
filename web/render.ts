@@ -1,4 +1,4 @@
-// Copyright 2026 Tauric Research
+// Copyright 2026 ILSTR-RIX
 // SPDX-License-Identifier: Apache-2.0
 /** An answer as the page shows it: Markdown made safe, citations numbered, and the sources listed under it. */
 import { Marked } from "marked";

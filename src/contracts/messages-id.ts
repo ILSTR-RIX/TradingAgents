@@ -1,4 +1,5 @@
-// Copyright 2026 Tauric Research
+// Copyright 2026 ILSTR-RIX
+// Translation of messages.ts, Copyright 2026 Tauric Research
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The catalog in Indonesian, used when TRADINGAGENTS_LANG=id (messages.ts). Terms people type or see named

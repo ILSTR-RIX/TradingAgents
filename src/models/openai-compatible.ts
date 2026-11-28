@@ -1,4 +1,5 @@
 // Copyright 2026 Tauric Research
+// Modified 2026 by ILSTR-RIX: context window also read from `context_length`, as OmniRoute and other gateways list it
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Models served through an OpenAI-compatible chat completions endpoint: vLLM, Ollama, LM Studio

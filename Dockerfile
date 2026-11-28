@@ -1,3 +1,6 @@
+# Copyright 2026 ILSTR-RIX
+# SPDX-License-Identifier: Apache-2.0
+#
 # Build: the same steps CI runs (npm run ci:install, npm run compile) produce one glibc executable, and
 # npm run compile:web the web front end that runs it.
 FROM node:22-bookworm-slim AS build

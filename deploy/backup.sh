@@ -1,5 +1,5 @@
 #!/bin/sh
-# Copyright 2026 Tauric Research
+# Copyright 2026 ILSTR-RIX
 # SPDX-License-Identifier: Apache-2.0
 #
 # Back up the web deployment's data volume (sessions, memory, settings, web.json, sign-ins) on the
