@@ -19,6 +19,7 @@
     "build": "tsc -p tsconfig.build.json",
     "compile": "npm run build && bun scripts/compile.ts",
     "compile:web": "bun build web/server.ts --compile --minify --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile dist-bin/tradingagents-web",
+    "test:web": "bun test web",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p scripts/tsconfig.json && tsc -p web/tsconfig.json",
     "lint": "biome check .",
     "format": "biome format --write ."

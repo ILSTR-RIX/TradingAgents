@@ -1,0 +1,4 @@
+# LF in the working tree on every platform, as the formatter writes it (Windows checkouts included).
+* text=auto eol=lf
+# Third-party license texts are kept byte for byte as they were published.
+licenses/** -text

@@ -9,8 +9,10 @@
  * Runs and sign-ins live in memory: a restart stops the runs (each saved as it ended) and signs everyone out.
  */
 import "./env.js";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { join } from "node:path";
 import { CHANGELOG } from "../src/cli/changelog.generated.js";
 import { type Mode, VERSION } from "../src/contracts/index.js";
 import { SESSION_ID } from "../src/engine/engine.js";
@@ -27,6 +29,7 @@ import {
   loadUserCatalog,
   modelChoices,
   pastQuestions,
+  paths,
   Refused,
   remember,
   removeSession,
@@ -38,6 +41,7 @@ import {
   sessionsDir,
   setLimits,
   statusOf,
+  writeHome,
 } from "./host.js";
 import page from "./index.html" with { type: "text" };
 import { savedTurns } from "./view.js";
@@ -63,15 +67,49 @@ delete process.env.WEB_PASSWORD;
 // --- signing in ---------------------------------------------------------------------------------------
 
 const digest = (text: string) => createHash("sha256").update(text).digest();
-/** Signed-in browsers: the hash of each cookie's token, and when it expires. */
+/**
+ * What a cookie's token is kept as: keyed by the user and password, so only its holder can be signed in
+ * with it, a new password signs every browser out, and the file it is kept in cannot be used to sign in.
+ */
+const tokenKey = (token: string) => createHmac("sha256", `${USER}\0${PASSWORD}`).update(token).digest("hex");
+/** Signed-in browsers: each cookie's token as kept, and when it expires. Kept in the data folder, so a redeploy signs no one out. */
 const signedIn = new Map<string, number>();
+const SIGN_INS_FILE = "web-signins.json";
 /** Failed sign-ins by address ("*" for all of them): how many, and when the count starts again. */
 const failures = new Map<string, { count: number; resets: number }>();
+
+/** The sign-ins kept before the server last stopped, those not yet expired. */
+async function loadSignIns() {
+  let saved: unknown;
+  try {
+    saved = JSON.parse(await readFile(join(paths.home, SIGN_INS_FILE), "utf8"));
+  } catch {
+    return;
+  }
+  if (!saved || typeof saved !== "object") return;
+  for (const [key, expires] of Object.entries(saved))
+    if (/^[0-9a-f]{64}$/.test(key) && typeof expires === "number" && expires > Date.now())
+      signedIn.set(key, expires);
+}
+
+let keeping: Promise<unknown> = Promise.resolve();
+/** Keep the sign-ins as they are now, expired ones left out, one write at a time; done before the answer is sent. */
+function keepSignIns(): Promise<unknown> {
+  const now = Date.now();
+  for (const [key, expires] of signedIn) if (expires <= now) signedIn.delete(key);
+  const text = `${JSON.stringify(Object.fromEntries(signedIn))}\n`;
+  keeping = keeping
+    .then(() => writeHome(SIGN_INS_FILE, text))
+    .catch((error: unknown) =>
+      console.warn(`${SIGN_INS_FILE}: sign-ins could not be kept: ${String(error)}`),
+    );
+  return keeping;
+}
 
 function tokenOf(req: IncomingMessage): string | undefined {
   for (const part of (req.headers.cookie ?? "").split(";")) {
     const [name, value] = part.trim().split("=");
-    if (name === COOKIE && value) return digest(value).toString("hex");
+    if (name === COOKIE && value) return tokenKey(value);
   }
   return undefined;
 }
@@ -130,7 +168,8 @@ async function signIn(req: IncomingMessage, res: ServerResponse) {
     return json(res, 401, { error: "User atau password salah." });
   }
   const token = randomBytes(32).toString("base64url");
-  signedIn.set(digest(token).toString("hex"), Date.now() + SIGN_IN_MS);
+  signedIn.set(tokenKey(token), Date.now() + SIGN_IN_MS);
+  await keepSignIns();
   const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
   res.setHeader(
     "set-cookie",
@@ -139,9 +178,9 @@ async function signIn(req: IncomingMessage, res: ServerResponse) {
   json(res, 200, { ok: true });
 }
 
-function signOut(req: IncomingMessage, res: ServerResponse) {
+async function signOut(req: IncomingMessage, res: ServerResponse) {
   const token = tokenOf(req);
-  if (token) signedIn.delete(token);
+  if (token && signedIn.delete(token)) await keepSignIns();
   res.setHeader("set-cookie", `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
   json(res, 200, { ok: true });
 }
@@ -368,4 +407,5 @@ process.on("SIGINT", stop);
 
 for (const notice of await loadUserCatalog()) console.warn(`catalog: ${notice}`);
 for (const problem of await loadState()) console.warn(problem);
+await loadSignIns();
 server.listen(PORT, "0.0.0.0", () => console.log(`TradingAgents web on port ${PORT}`));

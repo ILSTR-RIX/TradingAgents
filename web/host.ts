@@ -12,7 +12,7 @@
  * sessions start on. That choice is kept in web.json: the environment names the server's model for the
  * terminal too, and the page's choice is put over it only here.
  */
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { join } from "node:path";
 import { resolveStartup, type StartupDeps } from "../src/cli/startup.js";
@@ -102,7 +102,13 @@ let state: { model?: RouteName; limits?: string[] } = {};
 /** The page's limits as a settings layer, over config.json's as the command line's would be. */
 const limitLayer = () => limitFlags(state.limits ?? []).layer;
 
-const saveState = () => writeAtomic(STATE_FILE, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+const saveState = () => writeHome("web.json", `${JSON.stringify(state, null, 2)}\n`);
+
+/** Replace file `name` in the data folder, made first when nothing has been kept there yet; owner-only. */
+export async function writeHome(name: string, text: string): Promise<void> {
+  await mkdir(paths.home, { recursive: true, mode: 0o700 });
+  await writeAtomic(join(paths.home, name), text, { mode: 0o600 });
+}
 
 /** A route as the page or web.json gives it, or undefined when it is not one. */
 export function routeFrom(value: unknown): RouteName | undefined {
