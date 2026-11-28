@@ -7,24 +7,34 @@
  *
  * Each question is a Run: its messages are kept so a page that reloads or reconnects attaches where it left
  * off, and only Stop (or the server stopping) ends it.
+ *
+ * `/model` on the page chooses the model the open session runs on from its next question, and the one new
+ * sessions start on. That choice is kept in web.json: the environment names the server's model for the
+ * terminal too, and the page's choice is put over it only here.
  */
+import { readFile } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { join } from "node:path";
 import { resolveStartup, type StartupDeps } from "../src/cli/startup.js";
 import { loadSettings, resolvePaths, SESSIONS_DIR } from "../src/config/index.js";
 import {
-  AGENT_TOOL,
   APP_NAME,
-  ASK_TOOL,
   carriesOut,
-  type EventEnvelope,
   errorText as engineErrorText,
   type Mode,
+  type ModelRoute,
   message,
-  type Question,
+  PROVIDER_IDS,
+  PROVIDER_LABELS,
+  type ProviderId,
+  REASONING_LEVELS,
+  type ReasoningLevel,
+  type RouteName,
   VERSION,
 } from "../src/contracts/index.js";
+import { REQUEST_MS } from "../src/contracts/limits.js";
 import {
+  BUILT_IN,
   type Catalog,
   chatgptAuth,
   createEngine,
@@ -34,7 +44,10 @@ import {
   listSessions,
   loadCatalog,
   modelReplayKey,
+  modelsOf,
+  offeredLevels,
   resolveContextWindow,
+  routeOf,
   Session,
   SessionError,
   type SyncSetup,
@@ -42,9 +55,9 @@ import {
   sendPendingDeletions,
   tauricSessions,
 } from "../src/engine/index.js";
+import { writeAtomic } from "../src/store/index.js";
 import { RUN_PLAN } from "./history.js";
-import { errorText, toolActivity } from "./i18n.js";
-import { answerHtml } from "./render.js";
+import { type ClientMessage, TurnView } from "./view.js";
 
 /** A session with nothing running is closed after this long, which frees it for the terminal. */
 const IDLE_MS = 10 * 60_000;
@@ -68,17 +81,64 @@ export async function loadUserCatalog(): Promise<string[]> {
   }
 }
 
-export type ClientMessage =
-  | { type: "question"; text: string; mode: Mode; ranPlan: boolean }
-  | { type: "session"; id: string }
-  | { type: "agent"; label: string }
-  | { type: "tool"; name: string; about?: string; label: string }
-  | { type: "plan"; steps: { text: string; status: string }[] }
-  | { type: "delta" | "notice" | "error"; text: string }
-  | { type: "questions"; questions: Question[] }
-  | { type: "answer"; html: string }
-  | { type: "planReady" }
-  | { type: "done"; status: string };
+// --- the page's model -----------------------------------------------------------------------------------
+
+const CHOICE_FILE = join(paths.home, "web.json");
+/** The model new sessions start on, chosen with /model; the settings' own when none is. */
+let chosen: RouteName | undefined;
+
+/** A route as the page or web.json gives it, or undefined when it is not one. */
+export function routeFrom(value: unknown): RouteName | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const { provider, model, reasoning } = value as Record<string, unknown>;
+  if (!PROVIDER_IDS.includes(provider as ProviderId)) return undefined;
+  if (typeof model !== "string" || !model.trim() || model.length > 200) return undefined;
+  if (
+    reasoning !== undefined &&
+    reasoning !== "provider-default" &&
+    !(REASONING_LEVELS as readonly unknown[]).includes(reasoning)
+  )
+    return undefined;
+  return {
+    provider: provider as ProviderId,
+    model: model.trim(),
+    ...(reasoning ? { reasoning: reasoning as ReasoningLevel } : {}),
+  };
+}
+
+/** Read the model chosen with /model before the server last stopped; a file that cannot be read is said. */
+export async function loadChoice(): Promise<string | undefined> {
+  let text: string;
+  try {
+    text = await readFile(CHOICE_FILE, "utf8");
+  } catch {
+    return undefined;
+  }
+  try {
+    chosen = routeFrom((JSON.parse(text) as { model?: unknown }).model);
+    return chosen ? undefined : `${CHOICE_FILE}: model tidak dikenali; memakai model dari pengaturan.`;
+  } catch {
+    return `${CHOICE_FILE}: bukan JSON; memakai model dari pengaturan.`;
+  }
+}
+
+/** A route as startup flags, as `--model` and `--reasoning` would give it. */
+const flagsOf = (route: RouteName) => ({
+  model: `${route.provider}/${route.model}`,
+  ...(route.reasoning ? { reasoning: route.reasoning } : {}),
+});
+
+// --- sessions -------------------------------------------------------------------------------------------
+
+type Open = {
+  session: Session;
+  run?: Run;
+  idle?: NodeJS.Timeout;
+  notices: string[];
+  /** The model it runs on now, and that model's context window. */
+  model: ModelRoute;
+  window: number;
+};
 
 export type Run = {
   id: string;
@@ -90,28 +150,38 @@ export type Run = {
   stop: () => void;
 };
 
-type Open = { session: Session; run?: Run; idle?: NodeJS.Timeout; notices: string[] };
-
 const open = new Map<string, Open>();
 /** Sessions being opened, so two requests for one do not both try to take it. */
 const opening = new Map<string, Promise<Open>>();
 export const runs = new Map<string, Run>();
 
-/** What a session on the model the settings choose runs with: its engine, and where it is copied. */
-async function runsOn(resumeId: string | undefined) {
-  const deps: StartupDeps = {
-    load: (flags) => loadSettings(process.env, { flags, paths }),
-    signedIn: () =>
-      chatgptAuth(paths.chatgptAuth)
-        .canUsePlan()
-        .catch(() => false),
-    savedRoute: async () => (resumeId ? savedRoute(paths.home, resumeId) : undefined),
-  };
-  const startup = await resolveStartup({}, deps, { interactive: false });
+const startupDeps = (resumeId: string | undefined): StartupDeps => ({
+  load: (flags) => loadSettings(process.env, { flags, paths }),
+  signedIn: () =>
+    chatgptAuth(paths.chatgptAuth)
+      .canUsePlan()
+      .catch(() => false),
+  savedRoute: async () => (resumeId ? savedRoute(paths.home, resumeId) : undefined),
+});
+
+/**
+ * The settings a session runs with: on `route` when one is given (/model), else a resumed session on its
+ * own route, else a new one on the page's choice or the settings'. Refused (SessionError) with why when
+ * that model cannot be used now.
+ */
+async function settingsFor(resumeId: string | undefined, route?: RouteName) {
+  const flags = route ? flagsOf(route) : !resumeId && chosen ? flagsOf(chosen) : {};
+  const startup = await resolveStartup(flags, startupDeps(route ? undefined : resumeId), {
+    interactive: false,
+  });
   if (startup.kind !== "ready" || !startup.settings.model)
     throw new SessionError(startup.kind === "stop" ? startup.reason.trim() : message("app.noModelNow"));
-  const { settings } = startup;
-  const model = startup.settings.model;
+  return { settings: startup.settings, model: startup.settings.model, notices: startup.notices };
+}
+
+/** What a session runs with (see settingsFor): its engine, its context window, and where it is copied. */
+async function runsOn(resumeId: string | undefined, route?: RouteName) {
+  const { settings, model, notices } = await settingsFor(resumeId, route);
   const context = await resolveContextWindow(model, { chatgptAuthPath: paths.chatgptAuth });
   const build: EngineBuilder = (init) =>
     createEngine({
@@ -142,7 +212,7 @@ async function runsOn(resumeId: string | undefined) {
       : undefined;
   // A session is told once that its context window is assumed: when it starts, not each time it resumes.
   const assumed = context.notice && !resumeId ? [context.notice] : [];
-  return { model, build, sync, notices: [...startup.notices, ...assumed] };
+  return { model, window: context.window, build, sync, notices: [...notices, ...assumed] };
 }
 
 /** Session `id` (a new one when none), opened here if it is not yet. */
@@ -167,7 +237,7 @@ async function take(id: string | undefined): Promise<Open> {
       ? await Session.resume(paths.home, id, modelReplayKey(on.model), on.build, report, on.sync)
       : await Session.start(paths.home, on.build, report, on.sync);
     if (on.sync) void sendPendingDeletions(paths.home, on.sync.remote).catch(() => {});
-    entry = { session, notices: on.notices };
+    entry = { session, notices: on.notices, model: on.model, window: on.window };
     open.set(session.id, entry);
     return entry;
   })();
@@ -176,6 +246,16 @@ async function take(id: string | undefined): Promise<Open> {
     return await opened;
   } finally {
     if (id) opening.delete(id);
+  }
+}
+
+/** Session `id` opened here for a request that needs it, a refusal the page can say when it cannot be. */
+async function taken(id: string | undefined): Promise<Open> {
+  try {
+    return await take(id);
+  } catch (error) {
+    if (error instanceof SessionError) throw new Refused(409, error.message);
+    throw error;
   }
 }
 
@@ -196,35 +276,7 @@ function publish(run: Run, message: ClientMessage) {
   for (const reader of run.readers) reader.write(line);
 }
 
-/** What one engine event becomes on the page, if anything; sub-agents show only as activity. */
-function toClient({ event, parent }: EventEnvelope, asked: boolean): ClientMessage | undefined {
-  switch (event.type) {
-    case "agent.started":
-      return parent ? { type: "agent", label: event.label ?? event.agent } : undefined;
-    case "tool.called":
-      // An agent shows as its own row, the questions as their form, the plan as its checklist.
-      if (event.name === AGENT_TOOL || event.name === ASK_TOOL || event.name === "update_plan")
-        return undefined;
-      return { type: "tool", ...toolActivity(event.name, event.label) };
-    case "plan.updated":
-      return parent ? undefined : { type: "plan", steps: event.steps };
-    case "model.text.delta":
-      return parent ? undefined : { type: "delta", text: event.text };
-    case "notice":
-      return parent || event.level === "info" ? undefined : { type: "notice", text: event.text };
-    case "question.asked":
-      return parent ? undefined : { type: "questions", questions: event.questions };
-    case "turn.completed":
-      // A turn that asked ends with its questions, shown as their form, not as an answer.
-      return asked ? undefined : { type: "answer", html: answerHtml(event.answer, event.sources ?? []) };
-    case "turn.failed":
-      return { type: "error", text: errorText(event.error) };
-    default:
-      return undefined;
-  }
-}
-
-/** Why a question cannot start now, said to the page; anything else is a failure of the server. */
+/** Why a request cannot be done now, said to the page; anything else is a failure of the server. */
 export class Refused extends Error {
   constructor(
     readonly status: number,
@@ -252,13 +304,7 @@ export function runningIn(id: string): string | undefined {
 /** Ask `question` in session `id` (a new session when none) in `mode`; the run that answers it. */
 export async function ask(question: string, id: string | undefined, mode: Mode): Promise<Run> {
   if (id && isRunning(id)) throw new Refused(409, "Session ini masih menjawab pertanyaan sebelumnya.");
-  let entry: Open;
-  try {
-    entry = await take(id);
-  } catch (error) {
-    if (error instanceof SessionError) throw new Refused(409, error.message);
-    throw error;
-  }
+  const entry = await taken(id);
   clearTimeout(entry.idle);
   const controller = new AbortController();
   const run: Run = {
@@ -271,7 +317,7 @@ export async function ask(question: string, id: string | undefined, mode: Mode):
   };
   runs.set(run.id, run);
   entry.run = run;
-  publish(run, { type: "question", text: question, mode, ranPlan: question === RUN_PLAN });
+  publish(run, { type: "question", text: question, mode, ranPlan: question === RUN_PLAN, at: Date.now() });
   publish(run, { type: "session", id: run.session });
   for (const notice of entry.notices.splice(0)) publish(run, { type: "notice", text: notice });
   void answer(entry, run, question, mode, controller.signal);
@@ -279,7 +325,7 @@ export async function ask(question: string, id: string | undefined, mode: Mode):
 }
 
 async function answer(entry: Open, run: Run, question: string, mode: Mode, signal: AbortSignal) {
-  let asked = false;
+  const view = new TurnView();
   let worked = false;
   let failed = false;
   let status = "failed";
@@ -288,15 +334,14 @@ async function answer(entry: Open, run: Run, question: string, mode: Mode, signa
     signal.addEventListener("abort", () => turn.cancel(), { once: true });
     for await (const envelope of turn.events) {
       const { event, parent } = envelope;
-      if (!parent && event.type === "question.asked") asked = true;
       if (!parent && event.type === "tool.called" && carriesOut(event)) worked = true;
       if (event.type === "turn.failed") failed = true;
-      const message = toClient(envelope, asked);
-      if (message) publish(run, message);
+      for (const message of view.take(envelope)) publish(run, message);
     }
     status = (await turn.outcome).status;
     // The terminal's rule: asked in plan mode, ended, without asking the user or carrying research out.
-    if (mode === "plan" && status === "completed" && !asked && !worked) publish(run, { type: "planReady" });
+    if (mode === "plan" && status === "completed" && !view.asked && !worked)
+      publish(run, { type: "planReady" });
   } catch (error) {
     if (!failed) publish(run, { type: "error", text: engineErrorText(error) });
     status = signal.aborted ? "cancelled" : "failed";
@@ -348,6 +393,178 @@ export async function removeSession(id: string): Promise<void> {
     if (error instanceof SessionError) throw new Refused(409, error.message);
     throw error;
   }
+}
+
+// --- /model, /status, /agents, /skills ------------------------------------------------------------------
+
+/** The model session `id` runs on (its own when it is not open here), or new sessions start on. */
+async function routeNow(id: string | undefined): Promise<RouteName | undefined> {
+  const entry = id ? open.get(id) : undefined;
+  if (entry) return routeOf(entry.model);
+  if (id) return savedRoute(paths.home, id).catch(() => undefined);
+  if (chosen) return chosen;
+  const settings = await loadSettings(process.env, { paths });
+  return settings.model ? routeOf(settings.model) : settings.choice;
+}
+
+type ModelChoice = { id: string; name: string; group?: string; context?: number; levels: string[] };
+
+/** The models an OpenAI-compatible server lists, with their context windows; none when it cannot be asked. */
+async function serverModels(server: { baseURL: string; apiKey?: string }): Promise<ModelChoice[]> {
+  try {
+    const response = await fetch(`${server.baseURL.replace(/\/+$/, "")}/models`, {
+      headers: server.apiKey ? { Authorization: `Bearer ${server.apiKey}` } : {},
+      signal: AbortSignal.timeout(REQUEST_MS.modelProbe * 2),
+    });
+    if (!response.ok) return [];
+    const body = (await response.json()) as {
+      data?: { id?: unknown; context_length?: unknown; max_model_len?: unknown }[];
+    };
+    return (body.data ?? []).flatMap((entry) => {
+      if (typeof entry.id !== "string") return [];
+      const context = entry.context_length ?? entry.max_model_len;
+      const slash = entry.id.indexOf("/");
+      return [
+        {
+          id: entry.id,
+          name: entry.id,
+          ...(slash > 0 ? { group: entry.id.slice(0, slash) } : {}),
+          ...(typeof context === "number" && context > 0 ? { context } : {}),
+          levels: [],
+        },
+      ];
+    });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * What `/model` offers: each provider that can be used here and its models (a server's as it lists them),
+ * with the levels each can reason at, and the model session `id` (or a new session) runs on now.
+ */
+export async function modelChoices(id: string | undefined) {
+  const settings = await loadSettings(process.env, { paths });
+  const signedIn = await chatgptAuth(paths.chatgptAuth)
+    .canUsePlan()
+    .catch(() => false);
+  // The server's address and key, as a model on it would be reached.
+  const server = (await loadSettings(process.env, { paths, flags: { model: "openai-compatible/-" } })).model;
+  const providers = PROVIDER_IDS.filter((provider) =>
+    provider === "chatgpt"
+      ? signedIn
+      : provider === "openai-compatible"
+        ? server?.provider === "openai-compatible"
+        : settings.connected.includes(provider),
+  );
+  const listed = await Promise.all(
+    providers.map(async (provider) => ({
+      id: provider,
+      label: PROVIDER_LABELS[provider],
+      models:
+        provider === "openai-compatible"
+          ? server?.provider === "openai-compatible"
+            ? await serverModels(server)
+            : []
+          : modelsOf(provider).map(
+              ({ id: model, name, family, context }): ModelChoice => ({
+                id: model,
+                name,
+                ...(family ? { group: family } : {}),
+                ...(context ? { context } : {}),
+                levels: offeredLevels(provider, model),
+              }),
+            ),
+    })),
+  );
+  return { current: (await routeNow(id)) ?? null, providers: listed };
+}
+
+/**
+ * Run session `id` (when given) on `route` from its next question, and start new sessions on it; refused
+ * with why when it cannot be used now. What the switch has to say (an assumed context window) is returned.
+ */
+export async function chooseModel(route: RouteName, id: string | undefined): Promise<string[]> {
+  if (id && isRunning(id)) throw new Refused(409, "/model bisa dipakai setelah jawaban ini selesai.");
+  let on: Awaited<ReturnType<typeof runsOn>>;
+  try {
+    on = await runsOn(undefined, route);
+  } catch (error) {
+    if (error instanceof SessionError) throw new Refused(400, error.message);
+    throw error;
+  }
+  const named = routeOf(on.model);
+  if (id) {
+    const entry = await taken(id);
+    entry.session.switchTo({
+      build: on.build,
+      route: named,
+      replayKey: modelReplayKey(on.model),
+      ...(on.sync ? { sync: on.sync } : {}),
+    });
+    entry.model = on.model;
+    entry.window = on.window;
+    idleLater(entry);
+  }
+  chosen = named;
+  await writeAtomic(CHOICE_FILE, `${JSON.stringify({ model: named }, null, 2)}\n`, { mode: 0o600 });
+  return on.notices;
+}
+
+/** What `/status` says of session `id`, or of a new one: as the terminal's rows. */
+export async function statusOf(id: string | undefined) {
+  const settings = await loadSettings(process.env, { paths });
+  const route = await routeNow(id);
+  const window = id ? open.get(id)?.window : undefined;
+  const rows: [string, string | undefined][] = [
+    ["model", route ? `${route.model} (${PROVIDER_LABELS[route.provider]})` : message("app.noModelNow")],
+    ["reasoning", route?.reasoning],
+    ["context", window ? message("app.tokens", { count: window }) : undefined],
+    ["data", message(settings.tauricKey ? "app.dataTauric" : "app.dataYahoo")],
+    [
+      "sync",
+      message("app.syncState", {
+        state: !settings.syncAsked
+          ? "unset"
+          : !settings.sync
+            ? "off"
+            : settings.tauricKey
+              ? "on"
+              : "onWithoutKey",
+      }),
+    ],
+    ["session", id ?? "baru"],
+    ["versi", VERSION],
+  ];
+  return rows.flatMap(([name, text]) => (text === undefined ? [] : [{ name, text }]));
+}
+
+/**
+ * The agents or skills there are, built-in first, each marked with whether the main agent may use it in
+ * session `id` (or a new one): an agent needs every data source it names, which a Tauric key adds.
+ */
+export async function catalogOf(kind: "agents" | "skills", id: string | undefined) {
+  const items = catalog?.[kind] ?? [];
+  const entry = id ? open.get(id) : undefined;
+  let offered: string[];
+  if (entry) offered = entry.session.engine.offered()[kind];
+  else {
+    // What a session would offer, from an engine made only to ask: nothing is sent or written.
+    const { settings, model } = await settingsFor(id);
+    offered = createEngine({
+      model,
+      ...(settings.tauricKey ? { tauricKey: settings.tauricKey } : {}),
+      version: VERSION,
+      dataDir: paths.home,
+      ...(catalog ? { catalog } : {}),
+    }).offered()[kind];
+  }
+  return items.map(({ name, description, source }) => ({
+    name,
+    description: description.trim(),
+    builtIn: source === BUILT_IN,
+    available: offered.includes(name),
+  }));
 }
 
 /** Stop every run and close every session, so each turn ends saved and each lock is let go. */

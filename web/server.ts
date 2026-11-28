@@ -13,23 +13,29 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Mode } from "../src/contracts/index.js";
 import { SESSION_ID } from "../src/engine/engine.js";
-import { exportMarkdown, exportPdf, pastTurns, planReady, RUN_PLAN, savedEvents } from "./history.js";
+import { SessionError } from "../src/engine/index.js";
+import { exportMarkdown, exportPdf, planReady, RUN_PLAN, savedEvents } from "./history.js";
 import {
   ask,
   attach,
+  catalogOf,
+  chooseModel,
   closeAll,
+  loadChoice,
   loadUserCatalog,
+  modelChoices,
   Refused,
   removeSession,
+  routeFrom,
   runningCount,
   runningIn,
   runs,
   sessionList,
   sessionsDir,
+  statusOf,
 } from "./host.js";
-import { errorText } from "./i18n.js";
 import page from "./index.html" with { type: "text" };
-import { answerHtml } from "./render.js";
+import { savedTurns } from "./view.js";
 
 const PORT = Number(process.env.PORT ?? 3000);
 const USER = process.env.WEB_USER ?? "admin";
@@ -198,14 +204,24 @@ async function sessionRoute(res: ServerResponse, id: string) {
   const events = await savedEvents(sessionsDir, id);
   if (!events) return json(res, 404, { error: "Session itu tidak ada di sini." });
   const running = runningIn(id);
-  const turns = pastTurns(events, running !== undefined).map(({ answer, sources, error, ...turn }) => ({
-    ...turn,
-    ...(answer !== undefined ? { html: answerHtml(answer, sources ?? []) } : {}),
-    ...(error ? { error: errorText(error) } : {}),
-  }));
-  const mode = turns.at(-1)?.mode ?? "auto";
+  const turns = savedTurns(events, running !== undefined);
+  const last = turns.at(-1)?.[0];
+  const mode = last?.type === "question" ? last.mode : "auto";
   const ready = !running && planReady(events, id);
   json(res, 200, { turns, running: running ?? null, mode, planReady: ready });
+}
+
+/** `/model`: the model chosen for session `session` (when given) and for new sessions. */
+async function modelRoute(req: IncomingMessage, res: ServerResponse) {
+  const body = await readJson(req);
+  if (typeof body === "string") return json(res, 400, { error: body });
+  const route = routeFrom(body);
+  if (!route) return json(res, 400, { error: "Itu bukan pilihan model." });
+  const session = "session" in body && body.session ? body.session : undefined;
+  if (session !== undefined && (typeof session !== "string" || !SESSION_ID.test(session)))
+    return json(res, 400, { error: "Itu bukan id session." });
+  const notices = await chooseModel(route, session);
+  json(res, 200, { model: route, notices });
 }
 
 /** `/export pdf` (the last answer as a report) or `/export md` (the session's transcript), as a download. */
@@ -256,6 +272,16 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   if (req.method === "POST" && path === "/api/ask") return askRoute(req, res);
   if (req.method === "GET" && path === "/api/sessions")
     return json(res, 200, { sessions: await sessionList() });
+  if (req.method === "POST" && path === "/api/model") return modelRoute(req, res);
+
+  // What the page asks of a session (or of a new one, without `session`).
+  const asked = url.searchParams.get("session") || undefined;
+  if (asked !== undefined && !SESSION_ID.test(asked))
+    return json(res, 400, { error: "Itu bukan id session." });
+  if (req.method === "GET" && path === "/api/model") return json(res, 200, await modelChoices(asked));
+  if (req.method === "GET" && path === "/api/status") return json(res, 200, { rows: await statusOf(asked) });
+  if (req.method === "GET" && (path === "/api/agents" || path === "/api/skills"))
+    return json(res, 200, { items: await catalogOf(path === "/api/agents" ? "agents" : "skills", asked) });
 
   const runPath = /^\/api\/runs\/([\w-]+)\/(events|stop)$/.exec(path);
   if (runPath) {
@@ -287,6 +313,8 @@ const server = createServer((req, res) => {
   route(req, res).catch((error: unknown) => {
     if (res.headersSent) return res.end();
     if (error instanceof Refused) return json(res, error.status, { error: error.message });
+    // A session or a model that cannot be used now, said as the engine says why.
+    if (error instanceof SessionError) return json(res, 409, { error: error.message });
     console.error(error);
     json(res, 500, { error: `Kesalahan server: ${String(error)}` });
   });
@@ -309,4 +337,6 @@ process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
 
 for (const notice of await loadUserCatalog()) console.warn(`catalog: ${notice}`);
+const choiceProblem = await loadChoice();
+if (choiceProblem) console.warn(choiceProblem);
 server.listen(PORT, "0.0.0.0", () => console.log(`TradingAgents web on port ${PORT}`));

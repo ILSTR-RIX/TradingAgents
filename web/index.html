@@ -74,7 +74,42 @@
   #sessions-list .meta { display: block; color: var(--muted); font-size: 13px; }
   #signin { max-width: 360px; margin: 15vh auto 0; display: flex; flex-direction: column; gap: 12px; padding: 0 16px; }
   #signin label { display: flex; flex-direction: column; gap: 4px; }
-  #signin[hidden], main[hidden], #menu[hidden], #stop[hidden] { display: none; }
+  .work { margin: 4px 0 8px; font-size: 14px; }
+  .work > summary { color: var(--muted); cursor: pointer; min-height: 32px; padding: 4px 0; }
+  .work-body { border-left: 2px solid var(--line); padding-left: 12px; }
+  .thinking > summary { color: var(--muted); cursor: pointer; font-style: italic; }
+  .thinking-text { white-space: pre-wrap; color: var(--muted); font-size: 13px; max-height: 240px; overflow: auto; margin: 4px 0 8px; }
+  .tool { margin: 4px 0; }
+  .tool code { color: var(--fg); }
+  .tool .about, .tool .label, .agent-meta { color: var(--muted); }
+  .mark::before { display: inline-block; width: 1.4em; }
+  .tool[data-state="running"] > .mark::before { content: "◌"; color: var(--plan); }
+  .tool[data-state="done"] > .mark::before { content: "✓"; color: var(--accent); }
+  .tool[data-state="failed"] > .mark::before { content: "✗"; color: var(--err); }
+  .tool[data-state="stopped"] > .mark::before { content: "–"; color: var(--muted); }
+  .agent[data-state="running"] > .agent-head > .mark::before { content: "◌"; color: var(--plan); }
+  .agent[data-state="done"] > .agent-head > .mark::before { content: "✓"; color: var(--accent); }
+  .agent[data-state="failed"] > .agent-head > .mark::before { content: "✗"; color: var(--err); }
+  .agent[data-state="capped"] > .agent-head > .mark::before { content: "◐"; color: var(--warn); }
+  .agent[data-state="stopped"] > .agent-head > .mark::before { content: "–"; color: var(--muted); }
+  .tool-summary { color: var(--muted); margin-left: 1.4em; overflow-wrap: anywhere; }
+  .tool-summary.error { color: var(--err); }
+  .preview { margin: 2px 0 4px 1.4em; border-collapse: collapse; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--muted); }
+  .preview td { padding: 0 12px 0 0; white-space: nowrap; }
+  .preview td.num { text-align: right; }
+  .agent { margin: 6px 0; }
+  .agent-tools { margin-left: 1.4em; padding-left: 10px; border-left: 1px dashed var(--line); }
+  .stats { color: var(--muted); font-size: 13px; margin: 4px 0 12px; }
+  #status { color: var(--muted); font-size: 14px; margin-bottom: 6px; }
+  #model-now { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .catalog-item { margin: 6px 0; }
+  .catalog .off { color: var(--warn); font-size: 13px; }
+  #model-form label { display: block; margin: 8px 0 4px; font-weight: 600; }
+  #model-form select, #model-form input { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+  #model-form select[size] { min-height: 260px; }
+  #model-form .note { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  #model-form .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+  #signin[hidden], main[hidden], #menu[hidden], #stop[hidden], #status[hidden], [hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -90,10 +125,12 @@
     <div>
       <h1>TradingAgents</h1>
       <div id="session" aria-live="polite">Session baru</div>
+      <div id="model-now"></div>
     </div>
     <nav aria-label="Menu">
       <button type="button" id="sessions-button" title="/resume">Daftar session</button>
       <button type="button" id="new" title="/new">Session baru</button>
+      <button type="button" id="model-button" title="/model">Model</button>
       <button type="button" id="export-button" title="/export">Ekspor</button>
       <button type="button" id="logout">Keluar</button>
     </nav>
@@ -101,6 +138,7 @@
   <div id="log" aria-live="polite"></div>
   <form class="composer" id="form">
     <div id="menu" role="listbox" aria-label="Slash command" hidden></div>
+    <div id="status" role="status" hidden></div>
     <div class="row">
       <button type="button" id="mode" aria-pressed="false" title="Ganti mode (auto atau plan)">auto</button>
       <label class="visually-hidden" for="q">Pertanyaan atau slash command</label>
@@ -116,15 +154,42 @@
   <ul id="sessions-list"></ul>
   <form method="dialog" class="row" style="margin-top:12px"><button type="submit">Tutup</button></form>
 </dialog>
+<dialog id="model-dialog" aria-labelledby="model-title">
+  <h2 id="model-title">Pilih model <code>/model</code></h2>
+  <form id="model-form" method="dialog">
+    <div id="model-provider-row">
+      <label for="model-provider">Provider</label>
+      <select id="model-provider"></select>
+    </div>
+    <label for="model-filter">Cari model</label>
+    <input type="text" id="model-filter" placeholder="mis. sonnet, gpt, no-think" autocomplete="off">
+    <label for="model-list">Model</label>
+    <select id="model-list" size="12" required></select>
+    <div id="reasoning-row">
+      <label for="model-reasoning">Reasoning</label>
+      <select id="model-reasoning"></select>
+    </div>
+    <div class="note" id="model-note"></div>
+    <p class="error" id="model-error" role="alert"></p>
+    <div class="row">
+      <button type="button" id="model-cancel">Batal</button>
+      <button type="submit" class="primary" id="model-use">Pakai</button>
+    </div>
+  </form>
+</dialog>
 <script>
   const $ = (id) => document.getElementById(id);
   const log = $("log"), q = $("q"), send = $("send"), stopButton = $("stop"), modeButton = $("mode");
-  const menu = $("menu"), sessionLabel = $("session");
+  const menu = $("menu"), sessionLabel = $("session"), statusLine = $("status");
   const STATUS = { capped: "berhenti di batas", cancelled: "dihentikan", failed: "gagal", interrupted: "server berhenti saat pertanyaan berjalan" };
   const COMMANDS = [
     { name: "help", args: "", about: "daftar perintah dan cara pakai" },
+    { name: "status", args: "", about: "model, data, sync, dan session" },
     { name: "new", args: "", about: "mulai session baru" },
     { name: "resume", args: "", about: "buka session lain dari daftar session" },
+    { name: "model", args: "", about: "pilih model untuk session ini dan session baru" },
+    { name: "agents", args: "", about: "agent yang bisa ditanya agent utama" },
+    { name: "skills", args: "", about: "skill yang bisa dimuat agent utama" },
     { name: "export", args: "[pdf|md]", about: "unduh jawaban terakhir sebagai laporan PDF, atau seluruh session sebagai Markdown" },
     { name: "copy", args: "", about: "salin jawaban terakhir ke clipboard" },
   ];
@@ -132,7 +197,7 @@
   /** The session this browser is in, its mode, and the question it is following, if any: kept across reloads. */
   let session = localStorage.getItem("session") || "";
   let mode = "auto";
-  let current; // { id, from, draft, steps, done }
+  let current; // the live turn (see newTurn), with the run's id and how many of its messages were read
 
   const api = async (path, body) => {
     const res = await fetch(path, body === undefined ? {} : {
@@ -143,9 +208,12 @@
     if (!res.ok) throw new Error(data.error || `Permintaan gagal (${res.status})`);
     return data;
   };
-  const el = (tag, props = {}, ...children) => {
+  const withSession = (path) => (session ? `${path}?session=${encodeURIComponent(session)}` : path);
+  /** An element with `props` set; `dataset` is filled in, as it cannot be assigned. */
+  const el = (tag, { dataset, ...props } = {}, ...children) => {
     const node = Object.assign(document.createElement(tag), props);
-    node.append(...children.filter((c) => c !== undefined && c !== null));
+    if (dataset) Object.assign(node.dataset, dataset);
+    node.append(...children.filter((c) => c !== undefined && c !== null && c !== ""));
     return node;
   };
   const add = (node, before) => {
@@ -154,9 +222,14 @@
     return node;
   };
   const say = (cls, text, before) => add(el("div", { className: cls, textContent: text }), before);
-  const answerNode = (html) => { const node = el("div", { className: "answer" }); node.innerHTML = html; return add(node); };
   const badge = (m) => el("span", { className: `badge ${m}`, textContent: m });
-  const questionNode = (text, m, ranPlan, before) => add(el("div", { className: "question" }, badge(m), ranPlan ? "▶ Jalankan rencana" : text), before);
+  /** A running time as the terminal says it: 12s, then 1m 05s. */
+  const elapsed = (ms) => {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
+  };
+  /** A context window in short: 200k, 1M. */
+  const tokens = (n) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
 
   function setMode(next) {
     mode = next;
@@ -164,9 +237,21 @@
     modeButton.setAttribute("aria-pressed", String(mode === "plan"));
   }
   const showSession = () => { sessionLabel.textContent = session ? `Session ${session}` : "Session baru"; };
-  const busy = (on) => { send.disabled = on; q.disabled = on; stopButton.hidden = !on; if (!on) q.focus(); };
+  const busy = (on) => { send.disabled = on; q.disabled = on; stopButton.hidden = !on; statusLine.hidden = !on; if (!on) q.focus(); };
   const showSignIn = () => { $("app").hidden = true; $("signin").hidden = false; $("signin").user.focus(); };
   const removeOffers = () => { for (const node of log.querySelectorAll(".offer")) node.remove(); };
+
+  /** The model the session (or a new one) runs on, under the session's id. */
+  async function showModel() {
+    try {
+      const { rows } = await api(withSession("/api/status"));
+      const model = rows.find((row) => row.name === "model")?.text;
+      const reasoning = rows.find((row) => row.name === "reasoning")?.text;
+      $("model-now").textContent = model ? `Model ${model}${reasoning ? ` · reasoning ${reasoning}` : ""}` : "";
+    } catch {
+      $("model-now").textContent = "";
+    }
+  }
 
   /** The agent's questions as a form; the reply, one `header: answer` line each, is the next question. */
   function askForm(questions, live) {
@@ -222,35 +307,131 @@
     run.focus();
   }
 
-  function stepsNode(steps) {
-    if (!current.steps) current.steps = add(el("ol", { className: "steps", ariaLabel: "Rencana riset" }), current.draft);
-    current.steps.replaceChildren(...steps.map((s) => el("li", { textContent: s.text, dataset: { status: s.status } })));
+  // --- one turn on the page: the same messages whether it runs now or is read back from the session ---------
+
+  /** A turn's place on the page; `live` while it runs, `offer` when its questions may still be answered. */
+  function newTurn({ live = false, offer = live } = {}) {
+    return { live, offer, draft: add(el("div", { className: "draft" })), tools: new Map(), agents: new Map(), nTools: 0, nAgents: 0, phase: "", at: Date.now() };
   }
 
-  function handle(m) {
-    const { draft } = current;
-    if (m.type === "question") questionNode(m.text, m.mode, m.ranPlan, draft);
+  /** The turn's process, folded once the answer is in: its thinking, tool calls and agents. */
+  function workOf(t) {
+    if (!t.work) {
+      t.workSummary = el("summary");
+      t.body = el("div", { className: "work-body" });
+      t.work = el("details", { className: "work", open: t.live }, t.workSummary, t.body);
+      add(t.work, t.draft);
+      countWork(t);
+    }
+    return t.body;
+  }
+  function countWork(t) {
+    t.workSummary.textContent = ["Proses", t.nAgents ? `${t.nAgents} agent` : "", t.nTools ? `${t.nTools} tool` : ""].filter(Boolean).join(" · ");
+  }
+
+  function previewTable({ rows, right, more }) {
+    const table = el("table", { className: "preview" });
+    rows.forEach((row, i) => {
+      const cells = row.map((cell, column) => el("td", { textContent: cell, className: right.includes(column) ? "num" : "" }));
+      if (more && i === rows.length - 1) cells.push(el("td", { textContent: `+${more} lagi` }));
+      table.append(el("tr", {}, ...cells));
+    });
+    return table;
+  }
+
+  function stepsNode(t, steps) {
+    if (!t.steps) t.steps = add(el("ol", { className: "steps", ariaLabel: "Rencana riset" }), t.work ?? t.draft);
+    t.steps.replaceChildren(...steps.map((s) => el("li", { textContent: s.text, dataset: { status: s.status } })));
+  }
+
+  function handle(t, m) {
+    const { draft } = t;
+    if (m.type === "question") { add(el("div", { className: "question" }, badge(m.mode), m.ranPlan ? "▶ Jalankan rencana" : m.text), t.steps ?? t.work ?? draft); t.at = m.at; }
     else if (m.type === "session") { session = m.id; localStorage.setItem("session", session); showSession(); }
-    else if (m.type === "agent") say("activity", `${m.label} sedang meneliti…`, draft);
-    else if (m.type === "tool") add(el("div", { className: "activity" }, el("code", { textContent: m.name }), m.about ? ` ${m.about}` : "", m.label ? ` · ${m.label}` : ""), draft);
-    else if (m.type === "plan") stepsNode(m.steps);
-    else if (m.type === "delta") draft.textContent += m.text;
+    else if (m.type === "thinking") {
+      if (!t.thinking) {
+        t.thinkingText = el("div", { className: "thinking-text" });
+        t.thinking = el("details", { className: "thinking", open: t.live }, el("summary", { textContent: "Berpikir…" }), t.thinkingText);
+        workOf(t).append(t.thinking);
+      }
+      t.thinkingText.textContent += m.text;
+      t.thinkingText.scrollTop = t.thinkingText.scrollHeight;
+      t.phase = "Berpikir…";
+    }
+    else if (m.type === "thought") {
+      if (t.thinking) { t.thinking.querySelector("summary").textContent = m.text; t.thinking.open = false; }
+      t.thinking = undefined;
+    }
+    else if (m.type === "agent") {
+      const meta = el("span", { className: "agent-meta", textContent: ` · ${m.model} · sedang meneliti…` });
+      const list = el("div", { className: "agent-tools" });
+      const node = el("div", { className: "agent", dataset: { state: "running" } }, el("div", { className: "agent-head" }, el("span", { className: "mark" }), el("b", { textContent: m.label }), meta), list);
+      t.agents.set(m.run, { node, meta, list, model: m.model });
+      workOf(t).append(node);
+      t.nAgents++;
+      countWork(t);
+    }
+    else if (m.type === "agentDone") {
+      const agent = t.agents.get(m.run);
+      if (agent) {
+        agent.node.dataset.state = m.status;
+        agent.meta.textContent = ` · ${agent.model} · ${m.meta}${m.text ? ` · ${m.text}` : ""}`;
+      }
+    }
+    else if (m.type === "tool") {
+      const row = el("div", { className: "tool", dataset: { state: "running" } },
+        el("span", { className: "mark" }), el("code", { textContent: m.name }),
+        m.about ? el("span", { className: "about", textContent: ` ${m.about}` }) : undefined,
+        m.label ? el("span", { className: "label", textContent: ` · ${m.label}` }) : undefined);
+      (t.agents.get(m.agent)?.list ?? workOf(t)).append(row);
+      t.tools.set(m.call, row);
+      t.nTools++;
+      countWork(t);
+      t.phase = "Mengambil data…";
+    }
+    else if (m.type === "toolDone" || m.type === "toolFailed") {
+      const row = t.tools.get(m.call);
+      if (!row) return;
+      row.dataset.state = m.type === "toolDone" ? "done" : "failed";
+      if (m.summary) row.append(el("div", { className: "tool-summary", textContent: m.summary }));
+      if (m.preview) row.append(previewTable(m.preview));
+      if (m.text) row.append(el("div", { className: "tool-summary error", textContent: m.text }));
+    }
+    else if (m.type === "plan") stepsNode(t, m.steps);
+    else if (m.type === "delta") { draft.textContent += m.text; t.phase = "Menulis…"; }
     else if (m.type === "notice") say("notice", m.text, draft);
     else if (m.type === "error") say("error", m.text);
-    else if (m.type === "questions") { draft.remove(); askForm(m.questions, true); }
-    else if (m.type === "answer") { draft.className = "answer"; draft.innerHTML = m.html; }
-    else if (m.type === "planReady") current.planReady = true;
+    else if (m.type === "questions") { draft.remove(); askForm(m.questions, t.offer); }
+    else if (m.type === "answer") {
+      draft.className = "answer";
+      draft.innerHTML = m.html;
+      if (t.work) t.work.open = false;
+    }
+    else if (m.type === "stats") add(el("div", { className: "stats", textContent: m.text }));
+    else if (m.type === "planReady") t.planReady = true;
     else if (m.type === "done") {
-      current.done = true;
+      t.done = true;
+      // What was still running when the turn ended stopped with it.
+      for (const node of log.querySelectorAll('[data-state="running"]')) node.dataset.state = "stopped";
       if (STATUS[m.status]) say("notice", `Berakhir: ${STATUS[m.status]}`);
     }
   }
 
+  /** The live turn's row above the input: what it is doing, for how long. */
+  function showStatus() {
+    if (!current) return;
+    const running = [...current.agents.values()].filter((a) => a.node.dataset.state === "running").length;
+    const phase = running ? `${running} agent sedang meneliti…` : current.phase || "Bekerja…";
+    statusLine.textContent = `${phase} (${elapsed(Date.now() - current.at)} · Stop untuk berhenti)`;
+  }
+  setInterval(showStatus, 1000);
+
   /** Follow a run's messages, attaching again where it left off when the connection drops. */
   async function follow(id) {
-    current = { id, from: 0, draft: add(el("div", { className: "draft" })), done: false };
+    current = Object.assign(newTurn({ live: true }), { id, from: 0 });
     localStorage.setItem("run", id);
     busy(true);
+    showStatus();
     for (let retry = 0; !current.done; ) {
       try {
         const res = await fetch(`/api/runs/${id}/events?from=${current.from}`);
@@ -271,8 +452,9 @@
             const m = JSON.parse(line);
             if (m.type === "ping") continue;
             current.from++;
-            handle(m);
+            handle(current, m);
           }
+          showStatus();
           current.draft.scrollIntoView({ block: "end" });
         }
       } catch {
@@ -304,6 +486,7 @@
   async function restore() {
     log.replaceChildren();
     showSession();
+    showModel();
     if (!session) {
       say("info", "Tanyakan apa saja tentang perusahaan, pasar, atau risiko. Setiap angka di jawaban diberi nomor sumbernya. Ketik /help untuk daftar perintah.");
       return;
@@ -316,15 +499,14 @@
       session = "";
       localStorage.removeItem("session");
       showSession();
+      showModel();
       return;
     }
     setMode(data.mode);
-    data.turns.forEach((turn, i) => {
-      questionNode(turn.question, turn.mode, turn.ranPlan);
-      if (turn.html) answerNode(turn.html);
-      if (turn.questions) askForm(turn.questions, i === data.turns.length - 1 && !data.running);
-      if (turn.error) say("error", turn.error);
-      if (STATUS[turn.status] && !turn.error) say("notice", `Berakhir: ${STATUS[turn.status]}`);
+    data.turns.forEach((messages, i) => {
+      const t = newTurn({ offer: i === data.turns.length - 1 && !data.running });
+      for (const m of messages) handle(t, m);
+      if (t.draft.className === "draft" && !t.draft.textContent) t.draft.remove();
     });
     const run = data.running || localStorage.getItem("run");
     if (run) await follow(run);
@@ -342,8 +524,115 @@
       el("dt", { textContent: "Stop" }), el("dd", { textContent: "menghentikan pertanyaan yang sedang berjalan (seperti Esc di terminal)" }),
     );
     add(el("div", { className: "card" }, el("b", { textContent: "Perintah" }), list,
-      el("div", { className: "note", textContent: "Baris aktivitas menampilkan nama tool (misalnya price_history) beserta penjelasannya; nama tool, agent, dan skill tetap dalam istilah aslinya." })));
+      el("div", { className: "note", textContent: "Bagian Proses di setiap jawaban menampilkan pemikiran model, setiap tool (misalnya price_history) dengan hasilnya, dan setiap agent; nama tool, agent, dan skill tetap dalam istilah aslinya." })));
   }
+
+  async function status() {
+    try {
+      const { rows } = await api(withSession("/api/status"));
+      const list = el("dl", { className: "help" });
+      for (const row of rows) list.append(el("dt", { textContent: row.name }), el("dd", { textContent: row.text }));
+      add(el("div", { className: "card" }, el("b", { textContent: "/status" }), list));
+    } catch (err) {
+      say("error", err.message);
+    }
+  }
+
+  /** `/agents` or `/skills`: built-in ones first, then the user's own, each marked when this session cannot use it. */
+  async function catalog(kind) {
+    try {
+      const { items } = await api(withSession(`/api/${kind}`));
+      if (!items.length) return say("info", kind === "agents" ? "Tidak ada agent." : "Tidak ada skill.");
+      const section = (heading, group) => group.length ? [el("b", { textContent: heading }), el("ul", { className: "catalog" }, ...group.map((item) => {
+        const [first, ...rest] = item.description.split(/\n\s*\n/);
+        return el("li", { className: "catalog-item" }, el("code", { textContent: item.name }), item.available ? undefined : el("span", { className: "off", textContent: " · tidak tersedia di session ini" }),
+          el("div", { className: "note", textContent: first.replace(/\s+/g, " ") }),
+          rest.length ? el("details", {}, el("summary", { className: "note", textContent: "selengkapnya" }), el("div", { className: "note", style: "white-space: pre-wrap", textContent: rest.join("\n\n") })) : undefined);
+      }))] : [];
+      const note = kind === "agents" && !items.some((item) => item.available)
+        ? "Agent memakai data Tauric (filing, laporan keuangan, berita), jadi hanya tersedia bila TAURIC_API_KEY diisi. Tanpa itu, agent utama menjawab sendiri dengan harga Yahoo."
+        : kind === "skills" && !items.some((item) => item.available)
+          ? "Skill bawaan adalah panduan untuk agent bawaan, jadi tersedia bersama agent (dengan TAURIC_API_KEY)."
+          : undefined;
+      add(el("div", { className: "card" }, el("b", { textContent: `/${kind}` }), el("div"),
+        ...section("Bawaan", items.filter((item) => item.builtIn)), ...section("Milik Anda", items.filter((item) => !item.builtIn)),
+        note ? el("div", { className: "note", textContent: note }) : undefined));
+    } catch (err) {
+      say("error", err.message);
+    }
+  }
+
+  // /model: a provider, one of its models (searchable: a server may list hundreds), and how hard it reasons.
+  let choices;
+  function fillModels() {
+    const provider = choices.providers.find((p) => p.id === $("model-provider").value);
+    const words = $("model-filter").value.toLowerCase().split(/\s+/).filter(Boolean);
+    const list = $("model-list");
+    const keep = list.value;
+    const shown = (provider?.models ?? []).filter((m) => words.every((w) => `${m.id} ${m.name}`.toLowerCase().includes(w)));
+    const groups = new Map();
+    for (const m of shown) groups.set(m.group ?? "", [...(groups.get(m.group ?? "") ?? []), m]);
+    const option = (m) => el("option", { value: m.id, textContent: `${m.name}${m.context ? ` · ${tokens(m.context)} context` : ""}${m.id === choices.current?.model && provider.id === choices.current?.provider ? " · dipakai sekarang" : ""}` });
+    list.replaceChildren(...[...groups].flatMap(([group, models]) => group ? [el("optgroup", { label: group }, ...models.map(option))] : models.map(option)));
+    if (!shown.length) list.replaceChildren(el("option", { disabled: true, textContent: provider?.models.length ? "Tidak ada yang cocok." : "Daftar model tidak bisa dibaca." }));
+    list.value = shown.some((m) => m.id === keep) ? keep : shown.some((m) => m.id === choices.current?.model) ? choices.current.model : (shown[0]?.id ?? "");
+    fillReasoning();
+  }
+  function fillReasoning() {
+    const provider = choices.providers.find((p) => p.id === $("model-provider").value);
+    const model = provider?.models.find((m) => m.id === $("model-list").value);
+    const levels = model?.levels ?? [];
+    $("reasoning-row").hidden = !levels.length;
+    $("model-reasoning").replaceChildren(el("option", { value: "provider-default", textContent: "bawaan provider" }), ...levels.map((level) => el("option", { value: level, textContent: level })));
+    const now = choices.current;
+    $("model-reasoning").value = now?.provider === provider?.id && now?.model === model?.id && levels.includes(now.reasoning) ? now.reasoning : "provider-default";
+    $("model-note").textContent = provider?.id === "openai-compatible"
+      ? "Server ini (mis. OmniRoute) mengatur reasoning lewat nama model: pilih varian seperti -low, -high atau -max, atau awalan no-think/."
+      : "";
+  }
+  async function chooseModel() {
+    if (current) return say("notice", "/model bisa dipakai setelah jawaban ini selesai.");
+    $("model-error").textContent = "";
+    $("model-list").replaceChildren(el("option", { disabled: true, textContent: "Memuat…" }));
+    $("model-dialog").showModal();
+    try {
+      choices = await api(withSession("/api/model"));
+    } catch (err) {
+      $("model-error").textContent = err.message;
+      return;
+    }
+    if (!choices.providers.length) { $("model-error").textContent = "Belum ada provider model yang siap; isi key-nya di Environment Variables Coolify."; return; }
+    $("model-provider").replaceChildren(...choices.providers.map((p) => el("option", { value: p.id, textContent: p.label })));
+    $("model-provider").value = choices.providers.some((p) => p.id === choices.current?.provider) ? choices.current.provider : choices.providers[0].id;
+    $("model-provider-row").hidden = choices.providers.length < 2;
+    $("model-filter").value = "";
+    fillModels();
+    $("model-filter").focus();
+  }
+  $("model-provider").onchange = fillModels;
+  $("model-filter").oninput = fillModels;
+  $("model-list").onchange = fillReasoning;
+  $("model-list").ondblclick = () => $("model-form").requestSubmit();
+  $("model-cancel").onclick = () => $("model-dialog").close();
+  $("model-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const provider = $("model-provider").value, model = $("model-list").value;
+    if (!model) return;
+    const reasoning = $("reasoning-row").hidden ? undefined : $("model-reasoning").value;
+    $("model-use").disabled = true;
+    $("model-error").textContent = "";
+    try {
+      const { notices } = await api("/api/model", { provider, model, ...(reasoning ? { reasoning } : {}), ...(session ? { session } : {}) });
+      $("model-dialog").close();
+      say("info", `Model: ${model}${reasoning && reasoning !== "provider-default" ? ` (reasoning ${reasoning})` : ""}. Dipakai mulai pertanyaan berikutnya${session ? " di session ini" : ""} dan untuk session baru.`);
+      for (const notice of notices) say("notice", notice);
+      showModel();
+    } catch (err) {
+      $("model-error").textContent = err.message;
+    } finally {
+      $("model-use").disabled = false;
+    }
+  };
 
   async function exportAs(format) {
     if (!session) return say("notice", "Belum ada session untuk diekspor.");
@@ -435,8 +724,11 @@
     const found = COMMANDS.find((c) => c.name === name.toLowerCase());
     if (!found) { say("notice", `/${name} bukan perintah; /help menampilkan daftar perintah.`); return true; }
     if (found.name === "help") help();
+    else if (found.name === "status") status();
     else if (found.name === "new") newSession();
     else if (found.name === "resume") openSessions();
+    else if (found.name === "model") chooseModel();
+    else if (found.name === "agents" || found.name === "skills") catalog(found.name);
     else if (found.name === "copy") copyLast();
     else if (found.name === "export") {
       const format = args.trim().toLowerCase();
@@ -504,6 +796,7 @@
   $("sessions-button").onclick = openSessions;
   $("new").onclick = newSession;
   $("export-button").onclick = offerExport;
+  $("model-button").onclick = chooseModel;
   $("logout").onclick = async () => { await api("/api/logout", {}).catch(() => {}); showSignIn(); };
   $("signin").onsubmit = async (e) => {
     e.preventDefault();
